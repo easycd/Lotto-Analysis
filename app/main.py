@@ -32,6 +32,11 @@ class RecommendIn(BaseModel):
     exclude: list[int] = Field(default_factory=list, max_length=30)
 
 
+class SimulateIn(BaseModel):
+    games: int = Field(5, ge=1, le=5)
+    period: int = Field(52, ge=1, le=5000)
+
+
 class AnalyzeIn(BaseModel):
     numbers: list[int] = Field(min_length=6, max_length=6)
 
@@ -44,8 +49,6 @@ def index(request: Request):
             "latest": lotto.latest,
             "last": last,
             "store_since": lotto.store_since,
-            "popular": lotto.popular_order[:8],
-            "unpopular": lotto.popular_order[::-1][:8],
         },
     )
 
@@ -67,6 +70,11 @@ def recommend(body: RecommendIn):
 def analyze(body: AnalyzeIn):
     _check_numbers(body.numbers, "번호")
     return lotto.analyze(body.numbers)
+
+
+@app.post("/api/simulate")
+def simulate(body: SimulateIn):
+    return lotto.simulate(body.games, body.period)
 
 
 @app.get("/api/numbers")

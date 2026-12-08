@@ -19,7 +19,7 @@
     <a href="#numbers">번호별 통계</a>
     <a href="#draw">회차 조회</a>
     <a href="#stores">판매점</a>
-    <a href="#about">분석 요약</a>
+    <a href="#sim">시뮬레이션</a>
   </nav>
 </header>
 
@@ -110,27 +110,29 @@
     </div>
   </section>
 
-  <section id="about" class="panel">
-    <h2><span class="idx">06</span>분석 요약</h2>
-    <div class="facts">
-      <div class="fact">
-        <b>번호를 맞히는 규칙은 없었습니다</b>
-        <p>출현 빈도, 간격, 직전 회차, 날짜, 판매점 위치 등 52가지 신호로 규칙 25,408개를 만들어 시험했습니다. 앞 구간(201~800회)에서는 회차당 0.93개까지 맞는 규칙이 있었지만 뒤 구간에서는 무작위와 같은 0.8개로 돌아갔습니다. 당첨번호를 섞은 가짜 데이터에서도 같은 수준의 규칙이 나옵니다.</p>
+  <section id="sim" class="panel">
+    <h2><span class="idx">06</span>구매 시뮬레이션</h2>
+    <p class="muted">매주 같은 방식으로 지난 회차를 샀다면 얼마를 쓰고 얼마를 받았을지 계산합니다. 방식마다 20번씩 다시 뽑아 평균을 냈습니다.</p>
+    <div class="form-row">
+      <div class="field">
+        <span class="field-label">매주 게임 수</span>
+        <div class="seg" id="sim-games">
+          <button data-v="1" class="on">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button>
+        </div>
       </div>
-      <div class="fact">
-        <b>자주 나온 번호가 계속 나오지도 않습니다</b>
-        <p>1~1000회 최다 출현 6개를 1001회부터 계속 샀다면 회차당 0.786개를 맞혔습니다. 무작위로 산 0.8개와 차이가 없습니다.</p>
-      </div>
-      <div class="fact">
-        <b>어떤 조합이든 1등 확률은 1/8,145,060</b>
-        <p>달라지는 것은 당첨됐을 때 받는 금액입니다. 사람들이 덜 고르는 번호로 당첨된 회차는 1등 1인당 평균 21.3억 원, 많이 고르는 번호는 17.9억 원이었습니다(최종 226회 기준). 1,000원당 기대 수령액은 529원과 473원입니다.</p>
-      </div>
-      <div class="fact">
-        <b>여러 게임을 살 땐 번호를 겹치지 않게</b>
-        <p>5게임을 살 때 5등 이상 한 번이라도 당첨될 확률은 자동 11.45%, 번호가 겹치지 않게 사면 11.90%입니다. 평균 당첨금은 같고, 한 번도 안 맞는 주가 줄어듭니다.</p>
+      <div class="field">
+        <span class="field-label">기간</span>
+        <div class="seg" id="sim-period">
+          <button data-v="52">최근 1년</button>
+          <button data-v="260" class="on">5년</button>
+          <button data-v="520">10년</button>
+          <button data-v="{{ latest }}">전체</button>
+        </div>
       </div>
     </div>
-    <p class="note">많이 고르는 번호: {{ popular|join(", ") }} · 적게 고르는 번호: {{ unpopular|join(", ") }}. 생일(1~31), 용지에서 한 줄로 이어지는 번호, 연속번호를 고르는 사람이 많습니다.</p>
+    <button class="primary" id="sim-go">계산</button>
+    <div id="sim-out"></div>
+    <p class="note">당첨금은 그 회차에 내가 한 명 더 당첨됐을 때의 1인당 금액입니다. 세후 금액은 200만원 이하 비과세, 3억원까지 22%, 초과분 33%로 계산했습니다. 2·3등이 한 번 나오느냐에 따라 결과가 크게 달라지므로, 다시 계산하면 숫자가 바뀝니다.</p>
   </section>
 </main>
 

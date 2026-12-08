@@ -184,10 +184,8 @@ input:focus, button:focus-visible { outline: 2px solid var(--green); outline-off
 .leaflet-control-attribution { background: rgba(0,0,0,.6) !important; color: #6a8; }
 .leaflet-control-attribution a { color: #8c9; }
 
-.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
-.fact { border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; background: rgba(0,0,0,.35); }
-.fact b { color: var(--green); display: block; margin-bottom: 6px; }
-.fact p { margin: 0; color: var(--text); font-size: 14px; }
+
+.tbl td.best { color: var(--green); font-weight: 700; }
 
 footer { text-align: center; color: var(--muted); font-size: 12px; padding: 0 16px 40px; }
 

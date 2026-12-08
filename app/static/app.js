@@ -268,4 +268,51 @@
     }, { rootMargin: "300px" });
     io.observe($("#map"));
   });
+
+  // ---------------------------------------------------------------- 06 시뮬레이션
+  const NAMES = { unpopular: "덜 고르는 번호 위주", spread: "번호 안 겹치는 세트", random: "무작위(자동)" };
+  const getSimGames = seg("sim-games");
+  const getSimPeriod = seg("sim-period");
+  $("#sim-go").addEventListener("click", async () => {
+    const out = $("#sim-out");
+    const btn = $("#sim-go");
+    btn.disabled = true;
+    out.innerHTML = `<p class="hint">계산 중...</p>`;
+    try {
+      const d = await api("/api/simulate", { games: Number(getSimGames()), period: Number(getSimPeriod()) });
+      const ms = Object.entries(d.methods);
+      const bestNet = Math.max(...ms.map(([, m]) => m.net));
+      const rows = ms.map(([k, m]) => {
+        const rate = (m.net / m.spent) * 100;
+        const c = m.counts;
+        return `<tr>
+          <td>${NAMES[k]}</td>
+          <td class="num">${money(m.gross)}</td>
+          <td class="num ${m.net === bestNet ? "best" : ""}">${money(m.net)}</td>
+          <td class="num">${rate.toFixed(1)}%</td>
+          <td class="num">${m.any_win_weeks}%</td>
+          <td class="num">${Math.round((c["2"] + c["3"]) * 100) / 100}</td>
+          <td class="num">${c["4"]}</td>
+          <td class="num">${c["5"]}</td>
+          <td class="num">${m.share_pct}%</td>
+        </tr>`;
+      }).join("");
+      const spent = ms[0][1].spent;
+      out.innerHTML = `
+        <div class="stats">
+          <div class="stat"><span>기간</span><b>${d.from}~${d.to}회</b></div>
+          <div class="stat"><span>구매액 (${fmt(d.weeks)}주 × ${d.games}게임)</span><b>${money(spent)}</b></div>
+          <div class="stat"><span>이 기간 1등 확률</span><b>${(d.weeks * d.games / 8145060 * 100).toFixed(4)}%</b></div>
+        </div>
+        <div class="table-wrap"><table class="tbl">
+          <thead><tr><th>방식</th><th class="num">당첨금(세전)</th><th class="num">실수령(세후)</th><th class="num">회수율</th><th class="num">5등 이상 당첨 주</th><th class="num">2·3등</th><th class="num">4등</th><th class="num">5등</th><th class="num">공동 당첨자</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table></div>
+        <p class="hint">횟수는 20번 평균입니다. 공동 당첨자는 고른 조합의 평균 대비 값으로, 낮을수록 1~3등 당첨 시 나눠 갖는 사람이 적습니다.</p>`;
+    } catch (e) {
+      out.innerHTML = `<p class="err">${esc(e.message)}</p>`;
+    } finally {
+      btn.disabled = false;
+    }
+  });
 })();

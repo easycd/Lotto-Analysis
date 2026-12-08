@@ -43,6 +43,7 @@ class LottoData:
         for i, r in enumerate(self.draws):
             self.appear[i, r - 1] = 1
         self._fit_popularity()
+        self._build_prizes()
         self._build_number_stats()
         self._build_stores()
 
@@ -73,6 +74,107 @@ class LottoData:
         """무작위 조합 중 이 조합보다 많이 고르는 조합의 비율(%)"""
         s = self.coef[np.asarray(nums) - 1].sum()
         return round(100 * (1 - np.searchsorted(self.ref_scores, s) / len(self.ref_scores)), 1)
+
+    # ------------------------------------------------------------ 시뮬레이션용 당첨금
+    def _build_prizes(self):
+        """그 회차에 내가 한 게임 더 맞혔다면 받았을 1인당 금액(세전)"""
+        df = self.df
+        w = {r: df[f"{r}등_당첨게임수"].fillna(0).to_numpy(float) for r in (1, 2, 3)}
+        per = {r: df[f"{r}등_1게임당_당첨금"].fillna(0).to_numpy(float) for r in (1, 2, 3)}
+        self.prize = {}
+        for r in (1, 2, 3):
+            pool = df[f"{r}등_총당첨금"].fillna(0).to_numpy(float)
+            pool = np.where(pool > 0, pool, per[r] * w[r])
+            # 당첨자가 없던 회차는 총액 기록이 없어 직전 회차 1인당 금액으로 대신한다
+            fallback = pd.Series(np.where(per[r] > 0, per[r], np.nan)).ffill().bfill().to_numpy()
+            self.prize[r] = np.where(pool > 0, pool / (w[r] + 1), fallback)
+        self.prize[4] = np.full(len(df), 50_000.0)
+        self.prize[5] = np.full(len(df), 5_000.0)
+        # '덜 고르는 번호 위주' 후보: 무늬 조건을 통과한 조합 중 인기도 하위
+        rng = np.random.default_rng(1)
+        cand = np.sort(np.argsort(rng.random((300_000, 45)), axis=1)[:, :6], axis=1) + 1
+        z = cand - 1
+        ok = ((np.diff(cand, axis=1) == 1).sum(1) <= 1) \
+            & (((z // 7)[:, :, None] == np.arange(7)).sum(1).max(1) <= 2) \
+            & (((z % 7)[:, :, None] == np.arange(7)).sum(1).max(1) <= 2) \
+            & ((cand <= 31).sum(1) >= 2)
+        cand = cand[ok]
+        self.low_pool = cand[np.argsort(self.coef[cand - 1].sum(1))[:5000]]
+
+    @staticmethod
+    def net_amount(gross: np.ndarray) -> np.ndarray:
+        """세후 금액. 200만원 이하 비과세, 3억원까지 22%, 초과분 33% (구매액 1,000원 공제)"""
+        taxable = np.maximum(gross - 1000, 0)
+        tax = np.where(gross <= 2_000_000, 0,
+                       np.minimum(taxable, 3e8) * 0.22 + np.maximum(taxable - 3e8, 0) * 0.33)
+        return gross - tax
+
+    def simulate(self, games: int, period: int, runs: int = 20) -> dict:
+        period = min(period, len(self.rounds))
+        di = np.arange(len(self.rounds) - period, len(self.rounds))
+        rng = np.random.default_rng()
+        W = len(di)
+        out = {}
+        for method in ("unpopular", "spread", "random"):
+            if method == "random":
+                t = np.sort(np.argsort(rng.random((runs, W, games, 45)), axis=3)[..., :6], axis=3) + 1
+            elif method == "spread":
+                perm = np.argsort(rng.random((runs, W, 45)), axis=2)[..., : games * 6] + 1
+                t = np.sort(perm.reshape(runs, W, games, 6), axis=3)
+            else:
+                t = np.empty((runs, W, games, 6), int)
+                pool = self.low_pool
+                picks = rng.integers(0, len(pool), (runs, W, 60))
+                for r_ in range(runs):
+                    for w_ in range(W):
+                        used = np.zeros(46, bool)
+                        k = 0
+                        for i in picks[r_, w_]:
+                            c = pool[i]
+                            if used[c].any():
+                                continue
+                            t[r_, w_, k] = c
+                            used[c] = True
+                            k += 1
+                            if k == games:
+                                break
+                        while k < games:  # 겹치지 않는 조합이 모자라면 겹침 허용
+                            t[r_, w_, k] = pool[rng.integers(len(pool))]
+                            k += 1
+            # 등수 판정
+            app = self.appear[di]                       # (W, 45)
+            match = np.take_along_axis(app[None, :, None, :].repeat(runs, 0).repeat(games, 2),
+                                       t - 1, axis=3).sum(3).astype(int)
+            hasb = (t == self.bonus[di][None, :, None, None]).any(3)
+            rank = np.zeros_like(match)
+            rank[match == 6] = 1
+            rank[(match == 5) & hasb] = 2
+            rank[(match == 5) & ~hasb] = 3
+            rank[match == 4] = 4
+            rank[match == 3] = 5
+            gross = np.zeros(rank.shape)
+            for r in (1, 2, 3, 4, 5):
+                gross = np.where(rank == r, self.prize[r][di][None, :, None], gross)
+            net = self.net_amount(gross)
+            spent = W * games * 1000
+            share = np.exp(self.coef[t - 1].sum(3) - self.base).mean() * 100
+            out[method] = {
+                "spent": spent,
+                "gross": round(float(gross.sum((1, 2)).mean())),
+                "net": round(float(net.sum((1, 2)).mean())),
+                "counts": {str(r): round(float((rank == r).sum((1, 2)).mean()), 2) for r in (1, 2, 3, 4, 5)},
+                "any_win_weeks": round(float(((rank > 0).any(2)).mean() * 100), 1),
+                "share_pct": round(float(share)),
+            }
+        return {
+            "games": games,
+            "weeks": W,
+            "from": int(self.rounds[di[0]]),
+            "to": int(self.rounds[di[-1]]),
+            "runs": runs,
+            "first_prob": f"{W * games:,} / {COMB:,}",
+            "methods": out,
+        }
 
     # ------------------------------------------------------------ 번호별 통계
     def _build_number_stats(self):
