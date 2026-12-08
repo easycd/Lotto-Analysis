@@ -4,7 +4,7 @@
  1) CSV의 모든 열을 연결해 '번호별 신호'를 만들고, 그 신호로 번호 6개를 고르는 규칙 2만여 개를 자동 생성
  2) 탐색 구간(A)에서 가장 잘 맞는 규칙을 찾고, 확인 구간(B)과 최종 구간(C)에서 다시 검증
  3) 공·추첨기 편향 지속성, 여러 장 구매 시 당첨 확률, 비인기 조합의 기대 수령액 계산
-사용법: python lotto_analysis3.py lotto_1_1252.csv [결과파일.txt]
+사용법: python lotto_analysis3.py ../data/lotto.csv [결과파일.txt]
 필요 패키지: pip install pandas numpy scipy scikit-learn
 """
 import sys, itertools, math, warnings
@@ -15,7 +15,7 @@ from sklearn.linear_model import RidgeCV, LogisticRegression
 from sklearn.metrics import roc_auc_score
 
 warnings.filterwarnings("ignore")
-CSV = sys.argv[1] if len(sys.argv) > 1 else "lotto_1_1252.csv"
+CSV = sys.argv[1] if len(sys.argv) > 1 else "../data/lotto.csv"
 OUT = sys.argv[2] if len(sys.argv) > 2 else None
 rng = np.random.default_rng(2026)
 lines = []

@@ -1,5 +1,6 @@
 import os
 import threading
+import time
 from pathlib import Path
 from typing import Literal
 
@@ -9,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
-from .data import LottoData
+from .data import CSV_PATH, LottoData, latest_round
 
 BASE = Path(__file__).resolve().parent
 
@@ -22,7 +23,44 @@ app.mount(f"{BASE_PATH}/static", StaticFiles(directory=BASE / "static"), name="s
 router = APIRouter(prefix=BASE_PATH)
 templates = Jinja2Templates(directory=BASE / "templates")
 
-lotto = LottoData()
+
+
+def _load() -> LottoData:
+    """저장소에 든 기록과 LOTTO_DATA(매주 갱신되는 파일) 중 회차가 더 뒤인 쪽을 쓴다."""
+    ext = os.environ.get("LOTTO_DATA")
+    if ext and latest_round(Path(ext)) > latest_round(CSV_PATH):
+        try:
+            return LottoData(Path(ext))
+        except Exception as e:  # 파일이 깨졌으면 저장소 기록으로
+            print(f"LOTTO_DATA를 못 읽어서 저장소 기록을 써요: {e!r}", flush=True)
+    return LottoData()
+
+
+def _stat(path: str):
+    try:
+        st = os.stat(path)
+        return st.st_mtime_ns, st.st_size
+    except OSError:
+        return None
+
+
+def _watch(path: str, seen):
+    """새 회차가 들어오면 프로세스를 끝낸다. systemd가 다시 띄우면서 새 기록을 읽는다.
+    돌던 채로 다시 계산하면 메모리가 두 배로 필요해서 이렇게 한다."""
+    while True:
+        time.sleep(float(os.environ.get("LOTTO_WATCH_SECONDS", "60")))
+        now = _stat(path)
+        if now is None or now == seen:
+            continue
+        seen = now
+        if latest_round(Path(path)) > lotto.latest:
+            print("새 회차가 들어와서 다시 시작해요.", flush=True)
+            os._exit(75)
+
+
+lotto = _load()
+if os.environ.get("LOTTO_DATA"):
+    threading.Thread(target=_watch, args=(os.environ["LOTTO_DATA"], _stat(os.environ["LOTTO_DATA"])), daemon=True).start()
 ASSET_VERSION = int(max(f.stat().st_mtime for f in (BASE / "static").iterdir()))
 
 

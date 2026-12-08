@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 from sklearn.linear_model import RidgeCV
 
-CSV_PATH = Path(__file__).resolve().parent.parent / "data" / "lotto_1_1252.csv"
+CSV_PATH = Path(__file__).resolve().parent.parent / "data" / "lotto.csv"
 NUM_COLS = ["번호1", "번호2", "번호3", "번호4", "번호5", "번호6"]
 COMB = math.comb(45, 6)
 PROB = {1: 1 / COMB, 2: 6 / COMB, 3: 228 / COMB, 4: 11115 / COMB, 5: 182780 / COMB}
@@ -32,6 +32,18 @@ def _draw_many(rng, n: int, size: int, k: int, chunk: int = 40_000) -> np.ndarra
         m = min(chunk, n - a)
         out[a:a + m] = np.argsort(rng.random((m, size), dtype=np.float32), axis=1)[:, :k]
     return out
+
+
+def latest_round(path: Path) -> int:
+    """CSV 마지막 줄의 회차. 파일 전체를 계산하지 않고 빨리 본다. 못 읽으면 0."""
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, 2)
+            f.seek(max(f.tell() - 200_000, 0))
+            lines = [ln for ln in f.read().decode("utf-8", "ignore").splitlines() if ln.strip()]
+        return int(lines[-1].split(",", 1)[0])
+    except (OSError, ValueError, IndexError):
+        return 0
 
 
 def _int(v) -> int:

@@ -1,0 +1,16 @@
+[Unit]
+Description=로또 당첨 기록 매주 받기 (추첨은 토요일 20시 35분)
+
+[Timer]
+# 서버 시계는 UTC. 한국 시간으로 토 21:30, 토 23:30, 일 09:00, 월 09:00, 수 09:00
+# 추첨 직후에는 판매점이 덜 올라와 있을 수 있어서 여러 번 받는다. 이미 최신이면 아무것도 안 한다.
+OnCalendar=Sat *-*-* 12:30:00 UTC
+OnCalendar=Sat *-*-* 14:30:00 UTC
+OnCalendar=Sun *-*-* 00:00:00 UTC
+OnCalendar=Mon *-*-* 00:00:00 UTC
+OnCalendar=Wed *-*-* 00:00:00 UTC
+RandomizedDelaySec=300
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -3,7 +3,7 @@
 로또 6/45 CSV 전체 열 조합 교차 분석 (2차)
 - 27개 열을 회차별 특징표로 바꾼 뒤, 열끼리 가능한 조합을 전수 검사한다.
 - 검사를 수천 개 하면 우연히 유의해 보이는 것이 많이 나오므로 FDR(Benjamini-Hochberg) 보정을 한다.
-- 사용법: python lotto_analysis2.py lotto_1_1252.csv [결과파일.txt]
+- 사용법: python lotto_analysis2.py ../data/lotto.csv [결과파일.txt]
 - 필요 패키지: pip install pandas numpy scipy statsmodels scikit-learn
 """
 import sys, itertools, collections, math, warnings
@@ -17,7 +17,7 @@ from sklearn.linear_model import RidgeCV
 from sklearn.metrics import roc_auc_score
 
 warnings.filterwarnings("ignore")
-CSV = sys.argv[1] if len(sys.argv) > 1 else "lotto_1_1252.csv"
+CSV = sys.argv[1] if len(sys.argv) > 1 else "../data/lotto.csv"
 OUT = sys.argv[2] if len(sys.argv) > 2 else None
 rng = np.random.default_rng(7)
 lines = []

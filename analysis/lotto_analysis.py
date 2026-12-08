@@ -2,7 +2,7 @@
 """
 로또 6/45 1~1252회 CSV 패턴 분석
 - 각 패턴을 '완전 무작위 추첨' 시뮬레이션과 비교해서 우연 이상의 차이가 있는지 확인한다.
-- 사용법: python lotto_analysis.py lotto_1_1252.csv [결과파일.txt]
+- 사용법: python lotto_analysis.py ../data/lotto.csv [결과파일.txt]
 - 필요 패키지: pip install pandas numpy scipy statsmodels scikit-learn
 """
 import sys, itertools, collections, math
@@ -11,7 +11,7 @@ import pandas as pd
 from scipy import stats
 import statsmodels.api as sm
 
-CSV = sys.argv[1] if len(sys.argv) > 1 else "lotto_1_1252.csv"
+CSV = sys.argv[1] if len(sys.argv) > 1 else "../data/lotto.csv"
 OUT = sys.argv[2] if len(sys.argv) > 2 else None
 rng = np.random.default_rng(42)
 lines = []
