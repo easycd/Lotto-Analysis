@@ -44,6 +44,11 @@ class LottoData:
             self.appear[i, r - 1] = 1
         self._fit_popularity()
         self._build_prizes()
+        # '한 번이라도 당첨될 확률' 계산용 가상 추첨 40만 회 (고정 표본이라 조합끼리 비교가 일정하다)
+        rng = np.random.default_rng(45)
+        sample = np.argsort(rng.random((400_000, 45)), axis=1)[:, :6]
+        self._mc = np.zeros((400_000, 45), np.uint8)
+        np.put_along_axis(self._mc, sample, 1, axis=1)
         self._build_number_stats()
         self._build_stores()
 
@@ -212,7 +217,8 @@ class LottoData:
                     key = (nm, ad)
                     st = stores.get(key)
                     if st is None:
-                        st = {"name": nm, "addr": ad, "w1": 0, "w2": 0, "lat": None, "lng": None,
+                        st = {"name": nm, "addr": ad, "region": "인터넷" if ONLINE in ad else ad.split()[0],
+                              "w1": 0, "w2": 0, "lat": None, "lng": None,
                               "online": ONLINE in ad, "last": 0}
                         stores[key] = st
                     st[f"w{rank}"] += 1
@@ -227,6 +233,28 @@ class LottoData:
         self.stores = sorted(stores.values(), key=lambda s: (-s["w1"], -s["w2"], -s["last"]))
         first_with_store = self.df.loc[self.df["1등_판매점_상호"].notna(), "회차"]
         self.store_since = int(first_with_store.min()) if len(first_with_store) else None
+
+    def any_win_pct(self, sets: list[list[int]]) -> float:
+        """이 게임들 중 하나라도 5등 이상 당첨될 확률(%)"""
+        hit = np.zeros(len(self._mc), bool)
+        for t in sets:
+            hit |= self._mc[:, np.asarray(t) - 1].sum(1) >= 3
+        return round(float(hit.mean() * 100), 1)
+
+    def recent_draws(self, limit: int, before: int | None = None) -> list[dict]:
+        end = len(self.rounds) if before is None else int(np.searchsorted(self.rounds, before))
+        out = []
+        for i in range(end - 1, max(end - 1 - limit, -1), -1):
+            row = self.df.iloc[i]
+            out.append({
+                "round": int(self.rounds[i]),
+                "date": str(row["추첨일"]),
+                "numbers": self.draws[i].tolist(),
+                "bonus": int(self.bonus[i]),
+                "winners": _int(row["1등_당첨게임수"]),
+                "prize": _int(row["1등_1게임당_당첨금"]),
+            })
+        return out
 
     # ------------------------------------------------------------ 회차 조회
     def draw(self, rnd: int) -> dict | None:
@@ -305,7 +333,7 @@ class LottoData:
 
     # ------------------------------------------------------------ 추천
     def recommend(self, games: int, method: str, fixed: list[int], exclude: list[int],
-                  seed: int | None = None) -> list[dict]:
+                  seed: int | None = None) -> dict:
         rng = np.random.default_rng(seed)
         fixed = sorted(set(fixed))
         pool = np.array([n for n in range(1, 46) if n not in set(fixed) | set(exclude)])
@@ -319,7 +347,12 @@ class LottoData:
             sets = self._spread(rng, pool, fixed, need, games)
         else:
             sets = self._unpopular(rng, pool, fixed, need, games)
-        return [{"numbers": [int(x) for x in s], "share_pct": self.share_pct(s)} for s in sets]
+        sets = [[int(x) for x in s] for s in sets]
+        return {
+            "games": [{"numbers": s, "share_pct": self.share_pct(s)} for s in sets],
+            "any_win_pct": self.any_win_pct(sets),
+            "distinct": len({tuple(s) for s in sets}),
+        }
 
     @staticmethod
     def _spread(rng, pool, fixed, need, games):

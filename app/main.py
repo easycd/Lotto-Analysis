@@ -16,6 +16,7 @@ app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 templates = Jinja2Templates(directory=BASE / "templates")
 
 lotto = LottoData()
+ASSET_VERSION = int(max(f.stat().st_mtime for f in (BASE / "static").iterdir()))
 
 
 def _check_numbers(nums: list[int], label: str):
@@ -49,6 +50,7 @@ def index(request: Request):
             "latest": lotto.latest,
             "last": last,
             "store_since": lotto.store_since,
+            "v": ASSET_VERSION,
         },
     )
 
@@ -60,10 +62,9 @@ def recommend(body: RecommendIn):
     if set(body.fixed) & set(body.exclude):
         raise HTTPException(400, "고정수와 제외수에 같은 번호가 있습니다.")
     try:
-        games = lotto.recommend(body.games, body.method, body.fixed, body.exclude)
+        return lotto.recommend(body.games, body.method, body.fixed, body.exclude)
     except ValueError as e:
         raise HTTPException(400, str(e))
-    return {"games": games}
 
 
 @app.post("/api/analyze")
@@ -80,6 +81,11 @@ def simulate(body: SimulateIn):
 @app.get("/api/numbers")
 def numbers():
     return {"latest": lotto.latest, "numbers": lotto.number_stats}
+
+
+@app.get("/api/draws")
+def draws(limit: int = Query(10, ge=1, le=50), before: int | None = None):
+    return {"draws": lotto.recent_draws(limit, before)}
 
 
 @app.get("/api/draw/{rnd}")
