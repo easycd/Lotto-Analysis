@@ -49,7 +49,7 @@ class AnalyzeIn(BaseModel):
     numbers: list[int] = Field(min_length=6, max_length=6)
 
 
-@router.get("/", response_class=HTMLResponse)
+@router.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
 def index(request: Request):
     last = lotto.draw(lotto.latest)
     res = templates.TemplateResponse(
@@ -76,10 +76,14 @@ def recommend(body: RecommendIn):
     _check_numbers(body.exclude, "제외수")
     if set(body.fixed) & set(body.exclude):
         raise HTTPException(400, "같은 번호를 고정수와 제외수에 같이 넣을 수 없어요.")
+    if not _heavy.acquire(timeout=20):
+        raise HTTPException(503, "지금 계산이 밀려 있어요. 잠시 후 다시 눌러 주세요.")
     try:
         return lotto.recommend(body.games, body.method, body.fixed, body.exclude)
     except ValueError as e:
         raise HTTPException(400, str(e))
+    finally:
+        _heavy.release()
 
 
 @router.post("/api/analyze")
@@ -88,18 +92,19 @@ def analyze(body: AnalyzeIn):
     return lotto.analyze(body.numbers)
 
 
-# 시뮬레이션은 메모리와 CPU를 많이 써서 한 번에 두 개까지만 돌린다. 나머지는 차례를 기다린다.
-_sim_slots = threading.BoundedSemaphore(2)
+# 계산이 큰 요청(추천, 시뮬레이션)은 한 번에 두 개까지만 돌린다. 나머지는 차례를 기다린다.
+# 서비스 메모리 한도(512MB)와 CPU 한도 안에서 돌게 하려는 것.
+_heavy = threading.BoundedSemaphore(2)
 
 
 @router.post("/api/simulate")
 def simulate(body: SimulateIn):
-    if not _sim_slots.acquire(timeout=20):
+    if not _heavy.acquire(timeout=20):
         raise HTTPException(503, "지금 계산이 밀려 있어요. 잠시 후 다시 눌러 주세요.")
     try:
         return lotto.simulate(body.games, body.period)
     finally:
-        _sim_slots.release()
+        _heavy.release()
 
 
 @router.get("/api/numbers")
@@ -122,7 +127,8 @@ def draw(rnd: int):
 
 @router.get("/api/stores")
 def stores(limit: int = Query(3000, ge=1, le=20000)):
-    return {"since": lotto.store_since, "stores": lotto.stores[:limit]}
+    # 화면은 1등이 나온 곳만 쓴다. 2등만 나온 곳까지 보내면 받는 양이 몇 배가 된다.
+    return {"since": lotto.store_since, "stores": lotto.first_stores[:limit]}
 
 
 app.include_router(router)
@@ -136,6 +142,9 @@ if BASE_PATH:
 @app.middleware("http")
 async def cache_headers(request: Request, call_next):
     res = await call_next(request)
+    res.headers.setdefault("X-Content-Type-Options", "nosniff")
+    res.headers.setdefault("X-Frame-Options", "DENY")
+    res.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     if request.url.path.startswith(f"{BASE_PATH}/static/"):
         # ?v= 가 붙은 주소는 파일이 바뀌면 주소도 바뀌니 오래 둬도 돼요.
         if "v" in request.query_params:

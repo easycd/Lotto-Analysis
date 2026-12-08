@@ -6,6 +6,10 @@
   <meta name="theme-color" content="#010302">
   <title>로또 번호 뽑기</title>
   <meta name="description" content="남들이 덜 고르는 로또 번호를 뽑아 드려요. 1회부터 {{ latest }}회까지 당첨 기록으로 만들었어요.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="로또 번호 뽑기">
+  <meta property="og:description" content="남들이 덜 고르는 로또 번호를 뽑아 드려요.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23061a0e' stroke='%233dff84' stroke-width='2.5'/%3E%3Ctext x='16' y='21.5' text-anchor='middle' font-family='monospace' font-weight='700' font-size='15' fill='%233dff84'%3E45%3C/text%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
@@ -219,6 +223,7 @@
 
 <footer>
   <p>1회부터 {{ latest }}회까지의 당첨 결과로 만들었어요. 재미로만 봐 주세요.</p>
+  {% if base %}<p><a href="/">wodnjs.com 첫 화면으로</a></p>{% endif %}
 </footer>
 
 <div id="toast" role="status" aria-live="polite"></div>

@@ -24,6 +24,16 @@ ONLINE = "dhlottery"
 REGION_ALIAS = {"전남": "전남광주", "광주": "전남광주"}
 
 
+def _draw_many(rng, n: int, size: int, k: int, chunk: int = 40_000) -> np.ndarray:
+    """0..size-1 에서 겹치지 않게 k개씩, n번 뽑는다. (n, k)
+    한꺼번에 만들면 수백 MB를 쓰므로 나눠서 만든다 (서비스 메모리 한도 512MB)."""
+    out = np.empty((n, k), np.int16)
+    for a in range(0, n, chunk):
+        m = min(chunk, n - a)
+        out[a:a + m] = np.argsort(rng.random((m, size), dtype=np.float32), axis=1)[:, :k]
+    return out
+
+
 def _int(v) -> int:
     return 0 if pd.isna(v) else int(v)
 
@@ -48,9 +58,9 @@ class LottoData:
         self._build_prizes()
         # '한 번이라도 당첨될 확률' 계산용 가상 추첨 40만 회 (고정 표본이라 조합끼리 비교가 일정하다)
         rng = np.random.default_rng(45)
-        sample = np.argsort(rng.random((400_000, 45)), axis=1)[:, :6]
+        sample = _draw_many(rng, 400_000, 45, 6)
         self._mc = np.zeros((400_000, 45), np.uint8)
-        np.put_along_axis(self._mc, sample, 1, axis=1)
+        np.put_along_axis(self._mc, sample.astype(np.intp), 1, axis=1)
         self._build_number_stats()
         self._build_stores()
 
@@ -66,7 +76,7 @@ class LottoData:
         self.base = 6 * self.coef.mean()  # 무작위 조합의 평균 점수
         # 무작위 조합 점수 분포 (백분위 계산용)
         rng = np.random.default_rng(0)
-        sample = np.sort(np.argsort(rng.random((200_000, 45)), axis=1)[:, :6], axis=1)
+        sample = _draw_many(rng, 200_000, 45, 6)
         self.ref_scores = np.sort(self.coef[sample].sum(1))
         self.pop_rank = np.empty(45, int)  # 1 = 가장 많이 고르는 번호
         self.pop_rank[np.argsort(-self.coef)] = np.arange(1, 46)
@@ -99,7 +109,7 @@ class LottoData:
         self.prize[5] = np.full(len(df), 5_000.0)
         # '덜 고르는 번호 위주' 후보: 무늬 조건을 통과한 조합 중 인기도 하위
         rng = np.random.default_rng(1)
-        cand = np.sort(np.argsort(rng.random((300_000, 45)), axis=1)[:, :6], axis=1) + 1
+        cand = np.sort(_draw_many(rng, 300_000, 45, 6).astype(int), axis=1) + 1
         z = cand - 1
         ok = ((np.diff(cand, axis=1) == 1).sum(1) <= 1) \
             & (((z // 7)[:, :, None] == np.arange(7)).sum(1).max(1) <= 2) \
@@ -116,62 +126,72 @@ class LottoData:
                        np.minimum(taxable, 3e8) * 0.22 + np.maximum(taxable - 3e8, 0) * 0.33)
         return gross - tax
 
+    def _sim_tickets(self, rng, method: str, W: int, games: int) -> np.ndarray:
+        """한 번 돌릴 때 살 번호. (주, 게임, 6)"""
+        if method == "random":
+            return np.sort(np.argsort(rng.random((W, games, 45), dtype=np.float32), axis=2)[..., :6], axis=2) + 1
+        if method == "spread":
+            perm = np.argsort(rng.random((W, 45), dtype=np.float32), axis=1)[:, : games * 6] + 1
+            return np.sort(perm.reshape(W, games, 6), axis=2)
+        t = np.empty((W, games, 6), int)
+        pool = self.low_pool
+        picks = rng.integers(0, len(pool), (W, 60))
+        for w_ in range(W):
+            used = np.zeros(46, bool)
+            k = 0
+            for i in picks[w_]:
+                c = pool[i]
+                if used[c].any():
+                    continue
+                t[w_, k] = c
+                used[c] = True
+                k += 1
+                if k == games:
+                    break
+            while k < games:  # 겹치지 않는 조합이 모자라면 겹침 허용
+                t[w_, k] = pool[rng.integers(len(pool))]
+                k += 1
+        return t
+
     def simulate(self, games: int, period: int, runs: int = 20) -> dict:
         period = min(period, len(self.rounds))
         di = np.arange(len(self.rounds) - period, len(self.rounds))
         rng = np.random.default_rng()
         W = len(di)
+        app = self.appear[di]                       # (W, 45)
+        bonus = self.bonus[di][:, None, None]
+        week = np.arange(W)[:, None, None]
+        spent = W * games * 1000
         out = {}
         for method in ("unpopular", "spread", "random"):
-            if method == "random":
-                t = np.sort(np.argsort(rng.random((runs, W, games, 45)), axis=3)[..., :6], axis=3) + 1
-            elif method == "spread":
-                perm = np.argsort(rng.random((runs, W, 45)), axis=2)[..., : games * 6] + 1
-                t = np.sort(perm.reshape(runs, W, games, 6), axis=3)
-            else:
-                t = np.empty((runs, W, games, 6), int)
-                pool = self.low_pool
-                picks = rng.integers(0, len(pool), (runs, W, 60))
-                for r_ in range(runs):
-                    for w_ in range(W):
-                        used = np.zeros(46, bool)
-                        k = 0
-                        for i in picks[r_, w_]:
-                            c = pool[i]
-                            if used[c].any():
-                                continue
-                            t[r_, w_, k] = c
-                            used[c] = True
-                            k += 1
-                            if k == games:
-                                break
-                        while k < games:  # 겹치지 않는 조합이 모자라면 겹침 허용
-                            t[r_, w_, k] = pool[rng.integers(len(pool))]
-                            k += 1
-            # 등수 판정
-            app = self.appear[di]                       # (W, 45)
-            match = np.take_along_axis(app[None, :, None, :].repeat(runs, 0).repeat(games, 2),
-                                       t - 1, axis=3).sum(3).astype(int)
-            hasb = (t == self.bonus[di][None, :, None, None]).any(3)
-            rank = np.zeros_like(match)
-            rank[match == 6] = 1
-            rank[(match == 5) & hasb] = 2
-            rank[(match == 5) & ~hasb] = 3
-            rank[match == 4] = 4
-            rank[match == 3] = 5
-            gross = np.zeros(rank.shape)
-            for r in (1, 2, 3, 4, 5):
-                gross = np.where(rank == r, self.prize[r][di][None, :, None], gross)
-            net = self.net_amount(gross)
-            spent = W * games * 1000
-            share = np.exp(self.coef[t - 1].sum(3) - self.base).mean() * 100
+            # 한 번에 다 만들면 메모리를 수백 MB 쓰므로 한 번 돌릴 때마다 계산해서 더한다
+            gross_sum = net_sum = any_weeks = share_sum = 0.0
+            counts = {r: 0 for r in (1, 2, 3, 4, 5)}
+            for _ in range(runs):
+                t = self._sim_tickets(rng, method, W, games)
+                match = app[week, t - 1].sum(2).astype(int)   # (W, games)
+                hasb = (t == bonus).any(2)
+                rank = np.zeros_like(match)
+                rank[match == 6] = 1
+                rank[(match == 5) & hasb] = 2
+                rank[(match == 5) & ~hasb] = 3
+                rank[match == 4] = 4
+                rank[match == 3] = 5
+                gross = np.zeros(rank.shape)
+                for r in (1, 2, 3, 4, 5):
+                    gross = np.where(rank == r, self.prize[r][di][:, None], gross)
+                    counts[r] += int((rank == r).sum())
+                gross_sum += float(gross.sum())
+                net_sum += float(self.net_amount(gross).sum())
+                any_weeks += float((rank > 0).any(1).mean())
+                share_sum += float(np.exp(self.coef[t - 1].sum(2) - self.base).mean())
             out[method] = {
                 "spent": spent,
-                "gross": round(float(gross.sum((1, 2)).mean())),
-                "net": round(float(net.sum((1, 2)).mean())),
-                "counts": {str(r): round(float((rank == r).sum((1, 2)).mean()), 2) for r in (1, 2, 3, 4, 5)},
-                "any_win_weeks": round(float(((rank > 0).any(2)).mean() * 100), 1),
-                "share_pct": round(float(share)),
+                "gross": round(gross_sum / runs),
+                "net": round(net_sum / runs),
+                "counts": {str(r): round(counts[r] / runs, 2) for r in (1, 2, 3, 4, 5)},
+                "any_win_weeks": round(any_weeks / runs * 100, 1),
+                "share_pct": round(share_sum / runs * 100),
             }
         return {
             "games": games,
@@ -234,6 +254,7 @@ class LottoData:
                         except ValueError:
                             pass
         self.stores = sorted(stores.values(), key=lambda s: (-s["w1"], -s["w2"], -s["last"]))
+        self.first_stores = [s for s in self.stores if s["w1"] > 0]
         first_with_store = self.df.loc[self.df["1등_판매점_상호"].notna(), "회차"]
         self.store_since = int(first_with_store.min()) if len(first_with_store) else None
 
@@ -376,7 +397,7 @@ class LottoData:
         """덜 고르는 번호 위주. 눈에 띄는 무늬(연속번호, 용지 같은 줄·칸)는 피하고 게임끼리 겹치지 않게."""
         n_cand = 120_000
         if need:
-            part = pool[np.argsort(rng.random((n_cand, len(pool))), axis=1)[:, :need]]
+            part = pool[_draw_many(rng, n_cand, len(pool), need)]
             cand = np.sort(np.hstack([np.tile(fixed, (n_cand, 1)), part]).astype(int), axis=1) if fixed else np.sort(part, axis=1)
         else:
             cand = np.array([fixed])

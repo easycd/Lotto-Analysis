@@ -343,6 +343,8 @@ details summary span { color: var(--green); font-family: var(--mono); font-weigh
 
 footer { max-width: 1040px; margin: 0 auto; padding: 0 20px 40px; color: var(--ink-3); font-size: 12px; }
 footer p { margin: 0; }
+footer p + p { margin-top: 6px; }
+footer a { display: inline-block; padding: 8px 0; color: var(--ink-2); text-underline-offset: 3px; }
 
 #toast {
   position: fixed; left: 50%; bottom: calc(var(--tabbar) + 24px); transform: translate(-50%, 20px); z-index: 50;
