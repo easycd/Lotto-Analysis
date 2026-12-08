@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>로또 6/45 번호 추천</title>
+  <meta name="description" content="1~{{ latest }}회 당첨 기록으로 만든 로또 6/45 번호 추천과 통계">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+  <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}">
+</head>
+<body>
+<canvas id="matrix" aria-hidden="true"></canvas>
+
+<header class="top">
+  <a class="brand" href="#">LOTTO<span>6/45</span></a>
+  <nav>
+    <a href="#pick">추천</a>
+    <a href="#check">내 번호</a>
+    <a href="#numbers">번호별 통계</a>
+    <a href="#draw">회차 조회</a>
+    <a href="#stores">판매점</a>
+    <a href="#about">분석 요약</a>
+  </nav>
+</header>
+
+<main>
+  <section class="hero panel">
+    <p class="label">{{ last.round }}회 · {{ last.date }}</p>
+    <div class="balls big" data-balls="{{ last.numbers|join(',') }}" data-bonus="{{ last.bonus }}"></div>
+    <p class="muted">1등 {{ '{:,}'.format(last.ranks[0].winners) }}명 · 1인당 {{ '{:,}'.format(last.ranks[0].prize) }}원</p>
+  </section>
+
+  <section id="pick" class="panel">
+    <h2><span class="idx">01</span>번호 추천</h2>
+    <div class="form-row">
+      <div class="field">
+        <span class="field-label">게임 수</span>
+        <div class="seg" id="games">
+          <button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5" class="on">5</button>
+        </div>
+      </div>
+      <div class="field">
+        <span class="field-label">방식</span>
+        <div class="seg" id="method">
+          <button data-v="unpopular" class="on">덜 고르는 번호 위주</button>
+          <button data-v="spread">번호 안 겹치는 세트</button>
+          <button data-v="random">무작위</button>
+        </div>
+      </div>
+    </div>
+    <p class="hint" id="method-hint"></p>
+
+    <div class="field">
+      <span class="field-label">고정수 · 제외수 <em>번호를 누를 때마다 고정 → 제외 → 해제</em></span>
+      <div class="slip" id="pick-slip"></div>
+      <p class="hint"><span class="tag fixed">고정</span> <span id="fixed-list">없음</span> &nbsp; <span class="tag excl">제외</span> <span id="excl-list">없음</span> <button class="link" id="slip-reset">초기화</button></p>
+    </div>
+
+    <button class="primary" id="pick-go">번호 뽑기</button>
+    <div id="pick-out" class="results"></div>
+    <p class="note">공동 당첨자 수는 지난 회차 3등 당첨자 수로 추정한 값입니다. 100%보다 낮을수록 같은 번호를 고른 사람이 적어, 당첨되면 나눠 갖는 사람이 줄어듭니다. 당첨 확률은 어떤 조합이든 같습니다.</p>
+  </section>
+
+  <section id="check" class="panel">
+    <h2><span class="idx">02</span>내 번호 분석</h2>
+    <p class="muted">번호 6개를 고르면 이 조합의 인기도와, 1회부터 {{ latest }}회까지 매주 이 번호로 1게임씩 샀을 때의 결과를 보여 줍니다.</p>
+    <div class="slip" id="check-slip"></div>
+    <p class="hint">선택 <span id="check-list">없음</span> <button class="link" id="check-reset">초기화</button></p>
+    <button class="primary" id="check-go" disabled>분석</button>
+    <div id="check-out"></div>
+  </section>
+
+  <section id="numbers" class="panel">
+    <h2><span class="idx">03</span>번호별 통계</h2>
+    <div class="seg" id="metric">
+      <button data-v="count" class="on">출현 횟수</button>
+      <button data-v="gap">미출현 기간</button>
+      <button data-v="recent52">최근 52회</button>
+      <button data-v="pop">인기도</button>
+    </div>
+    <p class="hint" id="metric-hint"></p>
+    <div class="heat" id="heat"></div>
+    <p class="hint" id="heat-detail">번호를 누르면 자세한 값이 나옵니다.</p>
+  </section>
+
+  <section id="draw" class="panel">
+    <h2><span class="idx">04</span>회차 조회</h2>
+    <form class="form-row" id="draw-form">
+      <button type="button" class="ghost" id="draw-prev" aria-label="이전 회차">◀</button>
+      <input type="number" id="draw-no" min="1" max="{{ latest }}" value="{{ latest }}" inputmode="numeric">
+      <button type="button" class="ghost" id="draw-next" aria-label="다음 회차">▶</button>
+      <button class="primary small" type="submit">조회</button>
+    </form>
+    <div id="draw-out"></div>
+  </section>
+
+  <section id="stores" class="panel">
+    <h2><span class="idx">05</span>당첨 판매점</h2>
+    <p class="muted">{{ store_since }}회부터 기록된 1·2등 판매점입니다. 원의 크기는 1등 배출 횟수입니다. 판매량이 많은 곳일수록 당첨도 많이 나옵니다.</p>
+    <div id="map"></div>
+    <div class="form-row">
+      <input type="search" id="store-q" placeholder="지역이나 상호 검색 (예: 부산, 노원구)">
+      <label class="check"><input type="checkbox" id="store-online"> 인터넷 판매 포함</label>
+    </div>
+    <div class="table-wrap">
+      <table class="tbl" id="store-tbl">
+        <thead><tr><th>순위</th><th>상호</th><th>주소</th><th>1등</th><th>2등</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="about" class="panel">
+    <h2><span class="idx">06</span>분석 요약</h2>
+    <div class="facts">
+      <div class="fact">
+        <b>번호를 맞히는 규칙은 없었습니다</b>
+        <p>출현 빈도, 간격, 직전 회차, 날짜, 판매점 위치 등 52가지 신호로 규칙 25,408개를 만들어 시험했습니다. 앞 구간(201~800회)에서는 회차당 0.93개까지 맞는 규칙이 있었지만 뒤 구간에서는 무작위와 같은 0.8개로 돌아갔습니다. 당첨번호를 섞은 가짜 데이터에서도 같은 수준의 규칙이 나옵니다.</p>
+      </div>
+      <div class="fact">
+        <b>자주 나온 번호가 계속 나오지도 않습니다</b>
+        <p>1~1000회 최다 출현 6개를 1001회부터 계속 샀다면 회차당 0.786개를 맞혔습니다. 무작위로 산 0.8개와 차이가 없습니다.</p>
+      </div>
+      <div class="fact">
+        <b>어떤 조합이든 1등 확률은 1/8,145,060</b>
+        <p>달라지는 것은 당첨됐을 때 받는 금액입니다. 사람들이 덜 고르는 번호로 당첨된 회차는 1등 1인당 평균 21.3억 원, 많이 고르는 번호는 17.9억 원이었습니다(최종 226회 기준). 1,000원당 기대 수령액은 529원과 473원입니다.</p>
+      </div>
+      <div class="fact">
+        <b>여러 게임을 살 땐 번호를 겹치지 않게</b>
+        <p>5게임을 살 때 5등 이상 한 번이라도 당첨될 확률은 자동 11.45%, 번호가 겹치지 않게 사면 11.90%입니다. 평균 당첨금은 같고, 한 번도 안 맞는 주가 줄어듭니다.</p>
+      </div>
+    </div>
+    <p class="note">많이 고르는 번호: {{ popular|join(", ") }} · 적게 고르는 번호: {{ unpopular|join(", ") }}. 생일(1~31), 용지에서 한 줄로 이어지는 번호, 연속번호를 고르는 사람이 많습니다.</p>
+  </section>
+</main>
+
+<footer>
+  <p>데이터: 1~{{ latest }}회 당첨 결과. 당첨금은 세전 금액입니다. 참고용이며 당첨을 보장하지 않습니다.</p>
+</footer>
+
+<script>window.LATEST = {{ latest }};</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="{{ url_for('static', path='matrix.js') }}"></script>
+<script src="{{ url_for('static', path='app.js') }}"></script>
+</body>
+</html>

@@ -1,0 +1,274 @@
+"""당첨 기록 로드와 추천·분석 계산.
+
+인기도 모델은 analysis/lotto_analysis3.py 7~8번 구간과 같은 방식이다.
+3등 당첨자 수(2등 총당첨금으로 판매량 보정)를 그 회차 당첨번호로 회귀해
+번호별 계수를 얻고, 조합의 계수 합을 '사람들이 많이 고르는 정도'로 쓴다.
+"""
+from __future__ import annotations
+
+import math
+from collections import defaultdict
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from sklearn.linear_model import RidgeCV
+
+CSV_PATH = Path(__file__).resolve().parent.parent / "data" / "lotto_1_1252.csv"
+NUM_COLS = ["번호1", "번호2", "번호3", "번호4", "번호5", "번호6"]
+COMB = math.comb(45, 6)
+PROB = {1: 1 / COMB, 2: 6 / COMB, 3: 228 / COMB, 4: 11115 / COMB, 5: 182780 / COMB}
+FIXED_PRIZE = {4: 50_000, 5: 5_000}
+ONLINE = "dhlottery"
+
+
+def _int(v) -> int:
+    return 0 if pd.isna(v) else int(v)
+
+
+def _split(v) -> list[str]:
+    return [s.strip() for s in v.split(" | ")] if isinstance(v, str) and v else []
+
+
+class LottoData:
+    def __init__(self, path: Path = CSV_PATH):
+        df = pd.read_csv(path, encoding="utf-8-sig").sort_values("회차").reset_index(drop=True)
+        self.df = df
+        self.draws = np.sort(df[NUM_COLS].to_numpy(int), axis=1)
+        self.bonus = df["보너스번호"].to_numpy(int)
+        self.rounds = df["회차"].to_numpy(int)
+        self.latest = int(self.rounds[-1])
+        n = len(df)
+        self.appear = np.zeros((n, 45))
+        for i, r in enumerate(self.draws):
+            self.appear[i, r - 1] = 1
+        self._fit_popularity()
+        self._build_number_stats()
+        self._build_stores()
+
+    # ------------------------------------------------------------ 인기도
+    def _fit_popularity(self):
+        df = self.df
+        pool2 = (df["2등_1게임당_당첨금"] * df["2등_당첨게임수"]).replace(0, np.nan)
+        ok = (df["회차"] >= 262) & pool2.notna() & (df["3등_당첨게임수"] > 0)
+        idx = np.where(ok)[0]
+        y = np.log(df["3등_당첨게임수"].to_numpy(float).clip(1)) - np.log(pool2.to_numpy(float))
+        model = RidgeCV(alphas=np.logspace(-2, 3, 20)).fit(self.appear[idx], y[idx])
+        self.coef = model.coef_
+        self.base = 6 * self.coef.mean()  # 무작위 조합의 평균 점수
+        # 무작위 조합 점수 분포 (백분위 계산용)
+        rng = np.random.default_rng(0)
+        sample = np.sort(np.argsort(rng.random((200_000, 45)), axis=1)[:, :6], axis=1)
+        self.ref_scores = np.sort(self.coef[sample].sum(1))
+        self.pop_rank = np.empty(45, int)  # 1 = 가장 많이 고르는 번호
+        self.pop_rank[np.argsort(-self.coef)] = np.arange(1, 46)
+        self.popular_order = [int(k + 1) for k in np.argsort(-self.coef)]
+
+    def share_pct(self, nums) -> int:
+        """예상 공동 당첨자 수, 평균 조합 대비 %"""
+        s = self.coef[np.asarray(nums) - 1].sum()
+        return round(math.exp(s - self.base) * 100)
+
+    def less_popular_than(self, nums) -> float:
+        """무작위 조합 중 이 조합보다 많이 고르는 조합의 비율(%)"""
+        s = self.coef[np.asarray(nums) - 1].sum()
+        return round(100 * (1 - np.searchsorted(self.ref_scores, s) / len(self.ref_scores)), 1)
+
+    # ------------------------------------------------------------ 번호별 통계
+    def _build_number_stats(self):
+        counts = self.appear.sum(0).astype(int)
+        bonus_counts = np.bincount(self.bonus, minlength=46)[1:]
+        last = np.zeros(45, int)
+        for k in range(45):
+            hit = np.where(self.appear[:, k] == 1)[0]
+            last[k] = self.rounds[hit[-1]] if len(hit) else 0
+        recent = self.appear[-52:].sum(0).astype(int)
+        self.number_stats = [
+            {
+                "n": k + 1,
+                "count": int(counts[k]),
+                "bonus": int(bonus_counts[k]),
+                "recent52": int(recent[k]),
+                "last": int(last[k]),
+                "gap": int(self.latest - last[k]),
+                "pop_rank": int(self.pop_rank[k]),
+                "pop": round(math.exp(self.coef[k] - self.coef.mean()) * 100, 1),
+            }
+            for k in range(45)
+        ]
+
+    # ------------------------------------------------------------ 판매점
+    def _build_stores(self):
+        stores: dict[tuple[str, str], dict] = {}
+        for _, row in self.df.iterrows():
+            rnd = int(row["회차"])
+            for rank in (1, 2):
+                names = _split(row[f"{rank}등_판매점_상호"])
+                addrs = _split(row[f"{rank}등_판매점_주소"])
+                coords = _split(row[f"{rank}등_판매점_좌표"])
+                for i, (nm, ad) in enumerate(zip(names, addrs)):
+                    key = (nm, ad)
+                    st = stores.get(key)
+                    if st is None:
+                        st = {"name": nm, "addr": ad, "w1": 0, "w2": 0, "lat": None, "lng": None,
+                              "online": ONLINE in ad, "last": 0}
+                        stores[key] = st
+                    st[f"w{rank}"] += 1
+                    st["last"] = max(st["last"], rnd)
+                    c = coords[i] if i < len(coords) else ""
+                    if c and st["lat"] is None:
+                        try:
+                            la, lo = map(float, c.split(","))
+                            st["lat"], st["lng"] = round(la, 6), round(lo, 6)
+                        except ValueError:
+                            pass
+        self.stores = sorted(stores.values(), key=lambda s: (-s["w1"], -s["w2"], -s["last"]))
+        first_with_store = self.df.loc[self.df["1등_판매점_상호"].notna(), "회차"]
+        self.store_since = int(first_with_store.min()) if len(first_with_store) else None
+
+    # ------------------------------------------------------------ 회차 조회
+    def draw(self, rnd: int) -> dict | None:
+        hit = np.where(self.rounds == rnd)[0]
+        if not len(hit):
+            return None
+        i = int(hit[0])
+        row = self.df.iloc[i]
+        ranks = []
+        for r in (1, 2, 3):
+            ranks.append({
+                "rank": r,
+                "prize": _int(row[f"{r}등_1게임당_당첨금"]),
+                "winners": _int(row[f"{r}등_당첨게임수"]),
+            })
+        stores = []
+        for nm, ad in zip(_split(row["1등_판매점_상호"]), _split(row["1등_판매점_주소"])):
+            stores.append({"name": nm, "addr": ad})
+        auto = {k: (None if pd.isna(row[f"1등_{k}"]) else int(row[f"1등_{k}"])) for k in ("자동", "수동", "반자동")}
+        nums = self.draws[i].tolist()
+        return {
+            "round": rnd,
+            "date": str(row["추첨일"]),
+            "numbers": nums,
+            "bonus": int(self.bonus[i]),
+            "ranks": ranks,
+            "auto": auto,
+            "stores": stores,
+            "share_pct": self.share_pct(nums),
+        }
+
+    # ------------------------------------------------------------ 내 번호 분석
+    def analyze(self, nums: list[int]) -> dict:
+        s = set(nums)
+        match = self.appear[:, np.array(nums) - 1].sum(1).astype(int)
+        has_bonus = np.isin(self.bonus, nums)
+        rank = np.zeros(len(match), int)
+        rank[match == 6] = 1
+        rank[(match == 5) & has_bonus] = 2
+        rank[(match == 5) & ~has_bonus] = 3
+        rank[match == 4] = 4
+        rank[match == 3] = 5
+        summary = []
+        total = 0
+        wins = []
+        for r in (1, 2, 3, 4, 5):
+            ix = np.where(rank == r)[0]
+            if r <= 3:
+                amount = int(sum(_int(self.df.iloc[i][f"{r}등_1게임당_당첨금"]) for i in ix))
+            else:
+                amount = FIXED_PRIZE[r] * len(ix)
+            total += amount
+            summary.append({"rank": r, "count": int(len(ix)), "amount": amount})
+            if r <= 4:
+                for i in ix:
+                    wins.append({
+                        "round": int(self.rounds[i]),
+                        "rank": r,
+                        "numbers": self.draws[i].tolist(),
+                        "bonus": int(self.bonus[i]),
+                        "matched": sorted(s & set(self.draws[i].tolist())),
+                    })
+        wins.sort(key=lambda w: (w["rank"], -w["round"]))
+        return {
+            "numbers": sorted(nums),
+            "share_pct": self.share_pct(nums),
+            "less_popular_than": self.less_popular_than(nums),
+            "pop_ranks": [int(self.pop_rank[n - 1]) for n in sorted(nums)],
+            "rounds": len(self.rounds),
+            "spent": len(self.rounds) * 1000,
+            "total": total,
+            "summary": summary,
+            "wins": wins[:30],
+            "best_match": int(match.max()),
+        }
+
+    # ------------------------------------------------------------ 추천
+    def recommend(self, games: int, method: str, fixed: list[int], exclude: list[int],
+                  seed: int | None = None) -> list[dict]:
+        rng = np.random.default_rng(seed)
+        fixed = sorted(set(fixed))
+        pool = np.array([n for n in range(1, 46) if n not in set(fixed) | set(exclude)])
+        need = 6 - len(fixed)
+        if need < 0 or len(pool) < need:
+            raise ValueError("고정수와 제외수를 확인해 주세요.")
+
+        if method == "random":
+            sets = [sorted(fixed + rng.choice(pool, need, replace=False).tolist()) for _ in range(games)]
+        elif method == "spread":
+            sets = self._spread(rng, pool, fixed, need, games)
+        else:
+            sets = self._unpopular(rng, pool, fixed, need, games)
+        return [{"numbers": [int(x) for x in s], "share_pct": self.share_pct(s)} for s in sets]
+
+    @staticmethod
+    def _spread(rng, pool, fixed, need, games):
+        """고정수 외에는 게임끼리 번호가 겹치지 않게"""
+        sets, avail = [], list(pool)
+        for _ in range(games):
+            if len(avail) < need:
+                avail = list(pool)
+            pick = rng.choice(avail, need, replace=False).tolist()
+            avail = [n for n in avail if n not in pick]
+            sets.append(sorted(fixed + pick))
+        return sets
+
+    def _unpopular(self, rng, pool, fixed, need, games):
+        """덜 고르는 번호 위주. 눈에 띄는 무늬(연속번호, 용지 같은 줄·칸)는 피하고 게임끼리 겹치지 않게."""
+        n_cand = 120_000
+        if need:
+            part = pool[np.argsort(rng.random((n_cand, len(pool))), axis=1)[:, :need]]
+            cand = np.sort(np.hstack([np.tile(fixed, (n_cand, 1)), part]).astype(int), axis=1) if fixed else np.sort(part, axis=1)
+        else:
+            cand = np.array([fixed])
+        z = cand - 1
+        score = self.coef[z].sum(1)
+        consec = (np.diff(cand, axis=1) == 1).sum(1)
+        rows = ((z // 7)[:, :, None] == np.arange(7)).sum(1).max(1)
+        cols = ((z % 7)[:, :, None] == np.arange(7)).sum(1).max(1)
+        low = (cand <= 31).sum(1)
+        ok = (consec <= 1) & (rows <= 2) & (cols <= 2) & (low >= 2)
+        if not ok.any():
+            ok = np.ones(len(cand), bool)
+        # 매번 같은 조합만 나오지 않도록 점수에 작은 흔들림을 준다
+        jitter = rng.normal(0, 0.04, len(score))
+        order = np.argsort(np.where(ok, score + jitter, np.inf))
+        fixed_set = set(fixed)
+        used: set[int] = set()
+        sets = []
+        for i in order:
+            if not ok[i]:
+                break
+            free = set(cand[i].tolist()) - fixed_set
+            if free & used:
+                continue
+            sets.append(cand[i].tolist())
+            used |= free
+            if len(sets) == games:
+                break
+        # 번호가 모자라 겹치지 않는 세트를 다 못 만들면 겹침을 허용해 채운다
+        for i in order:
+            if len(sets) == games or not ok[i]:
+                break
+            c = cand[i].tolist()
+            if c not in sets:
+                sets.append(c)
+        return sets
