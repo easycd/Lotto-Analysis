@@ -29,7 +29,7 @@
   async function api(url, body) {
     const res = await fetch(url, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "입력값을 확인해 주세요.");
+    if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "잠시 후 다시 해 주세요.");
     return data;
   }
 
@@ -96,7 +96,7 @@
     const f = listOf("fixed"), x = listOf("excl");
     $("#fixed-list").textContent = f.join(", ") || "없음";
     $("#excl-list").textContent = x.join(", ") || "없음";
-    $("#slip-count").textContent = f.length || x.length ? `고정 ${f.length} · 제외 ${x.length}` : "";
+    $("#slip-count").textContent = f.length || x.length ? `고정 ${f.length}, 제외 ${x.length}` : "";
   }
 
   const SCRAMBLE = "アカサタナハマヤラワ0123456789";
@@ -128,7 +128,7 @@
     const d = g.share_pct - 100;
     const wPct = Math.min(Math.abs(d) / 40, 1) * 50;
     const bar = d === 0 ? "" : `<i class="${d < 0 ? "lo" : "hi"}" style="width:${wPct.toFixed(1)}%"></i>`;
-    return `<button class="share" data-check="${g.numbers.join(",")}" title="이 번호 분석하기" aria-label="나눠 갖는 사람 평균 대비 ${g.share_pct}. 이 번호 분석하기">
+    return `<button class="share" data-check="${g.numbers.join(",")}" title="이 번호 확인하기" aria-label="인기도 ${g.share_pct}, 이 번호 확인하기">
       <b>${g.share_pct}</b><span class="delta">${bar}</span></button>`;
   }
 
@@ -141,13 +141,13 @@
       if (seq !== pickSeq) return;
       err.hidden = true;
       current = d.games;
-      $("#ticket-title").textContent = `${d.games.length} GAME${d.games.length > 1 ? "S" : ""}`;
+      $("#ticket-title").textContent = `${d.games.length}게임`;
       $("#ticket-rows").innerHTML = d.games.map((g, i) => `
         <li><span class="slot">${"ABCDE"[i]}</span>
-          <span class="balls">${g.numbers.map((n) => `<span class="ball scramble" data-n="${n}" data-cls="ball r${tone(n)}">·</span>`).join("")}</span>
+          <span class="balls">${g.numbers.map((n) => `<span class="ball scramble" data-n="${n}" data-cls="ball r${tone(n)}">0</span>`).join("")}</span>
           ${shareCell(g)}</li>`).join("");
       $("#any-win").innerHTML = `${d.any_win_pct}%<small>5등 이상</small>`;
-      $("#first-prob").innerHTML = `${d.distinct}<small>/ ${fmt(COMB)}</small>`;
+      $("#first-prob").innerHTML = `${fmt(Math.round(COMB / d.distinct))}<small>분의 1</small>`;
       reveal($$("#ticket-rows li"));
     } catch (e) {
       if (seq !== pickSeq) return;
@@ -188,7 +188,7 @@
       if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); ok = true; }
     } catch { /* 권한이 없으면 아래 방식으로 */ }
     if (!ok) ok = legacy();
-    toast(ok ? "번호를 복사했습니다" : "복사하지 못했습니다");
+    toast(ok ? "번호를 복사했어요" : "복사가 안 됐어요");
   });
 
   $("#ticket-rows").addEventListener("click", (e) => {
@@ -205,13 +205,13 @@
     $$("button", checkSlip).forEach((b) => b.classList.toggle("sel", mine.has(Number(b.dataset.n))));
     $("#check-count").textContent = mine.size;
     if (mine.size === 6) analyze();
-    else $("#check-out").innerHTML = `<p class="empty">번호 ${6 - mine.size}개를 더 고르면 결과가 나옵니다.</p>`;
+    else $("#check-out").innerHTML = `<p class="empty">${mine.size ? `${6 - mine.size}개 더 골라 주세요.` : "번호 6개를 골라 주세요."}</p>`;
   }
   function setMine(nums) { mine.clear(); nums.forEach((n) => mine.add(n)); renderMine(); }
   slip(checkSlip, (n) => {
     if (mine.has(n)) mine.delete(n);
     else if (mine.size < 6) mine.add(n);
-    else return toast("6개까지 고를 수 있습니다");
+    else return toast("6개까지만 고를 수 있어요");
     renderMine();
   });
   $("#check-reset").addEventListener("click", () => setMine([]));
@@ -224,11 +224,11 @@
       const d = await api("/api/analyze", { numbers: nums });
       if (nums.join() !== [...mine].join()) return;
       const diff = d.share_pct - 100;
-      const headline = diff === 0 ? "평균만큼 고르는 조합" : `평균보다 ${Math.abs(diff)}% ${diff < 0 ? "덜" : "더"} 고르는 조합`;
+      const headline = diff === 0 ? "딱 평균만큼 고르는 번호예요" : `남들보다 ${Math.abs(diff)}% ${diff < 0 ? "덜" : "더 많이"} 고르는 번호예요`;
       const pos = 100 - d.less_popular_than; // 0 = 가장 덜 고름
-      const where = pos <= 50 ? `전체 조합 중 인기 하위 ${Math.max(pos, 0.1).toFixed(1)}%` : `전체 조합 중 인기 상위 ${Math.max(d.less_popular_than, 0.1).toFixed(1)}%`;
+      const where = pos <= 50 ? `인기 하위 ${Math.max(pos, 0.1).toFixed(1)}%` : `인기 상위 ${Math.max(d.less_popular_than, 0.1).toFixed(1)}%`;
       const wonCount = d.summary.reduce((a, s) => a + s.count, 0);
-      const best = d.best_match >= 3 ? `${d.best_match}개 일치` : "당첨 없음";
+      const best = d.best_match >= 3 ? `${d.best_match}개 맞음` : "당첨 없음";
       const rows = d.summary.map((s) => `<tr><td>${s.rank}등</td><td class="num">${fmt(s.count)}회</td><td class="num">${s.amount ? won(s.amount) : "-"}</td></tr>`).join("");
       const wins = d.wins.length
         ? `<h3>4등 이상 당첨된 회차</h3><div class="table-wrap"><table class="tbl"><tbody>${d.wins.map((w) => `
@@ -241,18 +241,18 @@
         <div class="meter">
           <div class="meter-head"><b>${headline}</b><span>${where}</span></div>
           <div class="meter-track"><i style="left:${Math.min(Math.max(pos, 1), 99)}%"></i></div>
-          <div class="meter-ends"><span>덜 고름 · 당첨금 많음</span><span>많이 고름 · 당첨금 적음</span></div>
+          <div class="meter-ends"><span>덜 고름</span><span>많이 고름</span></div>
         </div>
-        <h3>${fmt(d.rounds)}회 동안 매주 이 번호를 샀다면</h3>
+        <h3>1회부터 매주 이 번호를 샀다면</h3>
         <div class="stats">
           <div class="stat"><span>쓴 돈</span><b>${money(d.spent)}</b></div>
-          <div class="stat"><span>받은 돈 (세전)</span><b>${money(d.total)}</b></div>
+          <div class="stat"><span>당첨금</span><b>${money(d.total)}</b></div>
           <div class="stat"><span>당첨 횟수</span><b>${fmt(wonCount)}회</b></div>
-          <div class="stat"><span>최고 성적</span><b>${best}</b><small>${RANK_BY_MATCH[d.best_match] || ""}</small></div>
+          <div class="stat"><span>가장 잘 맞은 때</span><b>${best}</b><small>${RANK_BY_MATCH[d.best_match] || ""}</small></div>
         </div>
         <div class="table-wrap"><table class="tbl"><thead><tr><th>등수</th><th class="num">횟수</th><th class="num">당첨금</th></tr></thead><tbody>${rows}</tbody></table></div>
         ${wins}
-        <p class="note">1~3등은 그 회차의 실제 1인당 당첨금, 4등은 5만원, 5등은 5천원으로 계산했습니다.</p>`;
+        <p class="note">1~3등은 그 회차 실제 당첨금, 4등은 5만원, 5등은 5천원으로 계산했어요. 세금은 빼지 않았어요.</p>`;
     } catch (e) {
       out.innerHTML = `<p class="err">${esc(e.message)}</p>`;
     }
@@ -266,13 +266,13 @@
   });
 
   // ================================================================ 시뮬레이션
-  const SIM_NAMES = { unpopular: "덜 고르는 번호", spread: "안 겹치는 세트", random: "무작위" };
+  const SIM_NAMES = { unpopular: "덜 고르는 번호", spread: "안 겹치는 번호", random: "자동" };
   let simLoaded = false;
   async function simulate() {
     const out = $("#sim-out");
     const btn = $("#sim-go");
     btn.disabled = true;
-    if (!simLoaded) out.innerHTML = `<p class="empty">계산 중…</p>`;
+    if (!simLoaded) out.innerHTML = `<p class="empty">계산하고 있어요.</p>`;
     try {
       const d = await api("/api/simulate", { games: Number(getSimGames()), period: Number(getSimPeriod()) });
       simLoaded = true;
@@ -296,13 +296,14 @@
         <div class="stats" style="margin-top:20px">
           <div class="stat"><span>기간</span><b>${d.from}~${d.to}회</b><small>${fmt(d.weeks)}주</small></div>
           <div class="stat"><span>쓴 돈</span><b>${money(spent)}</b><small>매주 ${d.games}게임</small></div>
-          <div class="stat"><span>이 기간에 1등이 될 확률</span><b>${(d.weeks * d.games / COMB * 100).toFixed(3)}%</b><small>${fmt(d.weeks * d.games)} / ${fmt(COMB)}</small></div>
+          <div class="stat"><span>이 기간 1등 당첨 확률</span><b>${(d.weeks * d.games / COMB * 100).toFixed(3)}%</b><small>${fmt(Math.round(COMB / (d.weeks * d.games)))}분의 1</small></div>
         </div>
-        <h3>쓴 돈 대비 받은 돈 (세후) · 세로선이 본전</h3>
+        <h3>쓴 돈 대비 받은 돈</h3>
         <div class="bars">${bars}</div>
-        <h3>자세히</h3>
+        <p class="hint">세로선이 본전이에요.</p>
+        <h3>방식별 결과</h3>
         <div class="table-wrap"><table class="tbl">
-          <thead><tr><th>방식</th><th class="num">당첨금(세전)</th><th class="num">받은 돈(세후)</th><th class="num">당첨된 주</th><th class="num">1등</th><th class="num">2·3등</th><th class="num">4등</th><th class="num">5등</th><th class="num">나눠 갖는 사람</th></tr></thead>
+          <thead><tr><th>방식</th><th class="num">당첨금</th><th class="num">세금 떼고</th><th class="num">당첨된 주</th><th class="num">1등</th><th class="num">2~3등</th><th class="num">4등</th><th class="num">5등</th><th class="num">인기도</th></tr></thead>
           <tbody>${rows}</tbody></table></div>`;
     } catch (e) {
       out.innerHTML = `<p class="err">${esc(e.message)}</p>`;
@@ -332,15 +333,15 @@
       markRecent();
       const rk = d.ranks.map((r) => `<tr><td>${r.rank}등</td><td class="num">${fmt(r.winners)}명</td><td class="num">${r.winners ? won(r.prize) : "-"}</td></tr>`).join("");
       const a = d.auto;
-      const autoLine = a["자동"] != null ? `<p class="hint">1등 ${a["자동"] + a["수동"] + a["반자동"]}명 중 자동 ${a["자동"]} · 수동 ${a["수동"]} · 반자동 ${a["반자동"]}</p>` : "";
+      const autoLine = a["자동"] != null ? `<p class="hint">1등은 자동 ${a["자동"]}명, 수동 ${a["수동"]}명, 반자동 ${a["반자동"]}명이에요.</p>` : "";
       const st = d.stores.length
-        ? `<h3>1등 판매점</h3><div class="table-wrap"><table class="tbl"><tbody>${d.stores.map((s) => `<tr><td class="wrap">${esc(s.name)}<small>${esc(s.addr)}</small></td></tr>`).join("")}</tbody></table></div>`
+        ? `<h3>1등 나온 곳</h3><div class="table-wrap"><table class="tbl"><tbody>${d.stores.map((s) => `<tr><td class="wrap">${esc(s.name)}<small>${esc(s.addr)}</small></td></tr>`).join("")}</tbody></table></div>`
         : "";
       out.innerHTML = `
         <p class="draw-title"><b>${d.round}회</b><span>${d.date}</span></p>
         <div class="balls">${balls(d.numbers, d.bonus)}</div>
-        <p class="hint">이 번호를 고른 사람은 평균의 ${d.share_pct}% 수준으로 추정됩니다.</p>
-        <div class="table-wrap"><table class="tbl"><thead><tr><th>등수</th><th class="num">당첨자</th><th class="num">1인당 당첨금</th></tr></thead><tbody>${rk}</tbody></table></div>
+        <p class="hint">인기도 ${d.share_pct}. 100보다 낮으면 남들이 덜 고른 번호예요.</p>
+        <div class="table-wrap"><table class="tbl"><thead><tr><th>등수</th><th class="num">당첨자</th><th class="num">한 명당 당첨금</th></tr></thead><tbody>${rk}</tbody></table></div>
         ${autoLine}${st}`;
     } catch (e) {
       out.innerHTML = `<p class="err">${esc(e.message)}</p>`;
@@ -371,10 +372,10 @@
 
   // ================================================================ 기록: 번호별
   const METRIC = {
-    count: { v: (s) => s.count, label: (s) => s.count, unit: "회", hint: (L) => `1~${L}회 동안 나온 횟수입니다. 번호마다 평균 ${(L * 6 / 45).toFixed(0)}회쯤 나오는 게 정상이고, 많이 나온 번호가 앞으로 더 잘 나오지는 않습니다.` },
-    recent52: { v: (s) => s.recent52, label: (s) => s.recent52, unit: "회", hint: () => "최근 52회 동안 나온 횟수입니다. 평균은 6.9회입니다." },
-    gap: { v: (s) => s.gap, label: (s) => s.gap, unit: "회 전", hint: () => "마지막으로 나온 뒤 지난 회차 수입니다. 오래 안 나왔다고 나올 확률이 올라가지는 않습니다." },
-    pop: { v: (s) => 46 - s.pop_rank, label: (s) => s.pop_rank, unit: "위", hint: () => "사람들이 많이 고르는 순위입니다. 밝을수록 많이 고르는 번호라서, 당첨되면 나눠 갖는 사람이 많습니다." },
+    count: { v: (s) => s.count, label: (s) => s.count, unit: "회", hint: (L) => `지금까지 나온 횟수예요. 번호마다 평균 ${(L * 6 / 45).toFixed(0)}번쯤 나와요. 많이 나왔다고 앞으로 더 잘 나오진 않아요.` },
+    recent52: { v: (s) => s.recent52, label: (s) => s.recent52, unit: "회", hint: () => "최근 52회 동안 나온 횟수예요. 평균은 7번쯤이에요." },
+    gap: { v: (s) => s.gap, label: (s) => s.gap, unit: "회 전", hint: () => "마지막으로 나온 뒤 몇 회가 지났는지예요. 오래 안 나왔다고 곧 나오는 건 아니에요." },
+    pop: { v: (s) => 46 - s.pop_rank, label: (s) => s.pop_rank, unit: "위", hint: () => "사람들이 많이 고르는 순위예요. 밝을수록 인기 번호라, 당첨되면 나눌 사람이 많아요." },
   };
   let numStats = null;
   let metric = "count";
@@ -387,7 +388,7 @@
     const lo = Math.min(...vals), hi = Math.max(...vals);
     $("#heat").innerHTML = numStats.map((s) => {
       const h = hi === lo ? 0.5 : (m.v(s) - lo) / (hi - lo);
-      return `<button class="cell ${h > 0.5 ? "bright" : ""} ${heatSel === s.n ? "on" : ""}" style="--h:${h.toFixed(3)}" data-n="${s.n}" title="${s.n}번 · ${m.label(s)}${m.unit}"><span class="n">${s.n}</span><span class="v">${m.label(s)}</span></button>`;
+      return `<button class="cell ${h > 0.5 ? "bright" : ""} ${heatSel === s.n ? "on" : ""}" style="--h:${h.toFixed(3)}" data-n="${s.n}" title="${s.n}번, ${m.label(s)}${m.unit}"><span class="n">${s.n}</span><span class="v">${m.label(s)}</span></button>`;
     }).join("");
     $("#metric-hint").textContent = m.hint(window.LATEST);
     const ends = metric === "pop" ? ["45위", "1위"] : [lo + m.unit, hi + m.unit];
@@ -400,9 +401,10 @@
     $("#heat-detail").innerHTML = `
       <div class="detail-head">${ball(s.n)}<b>${s.n}번</b></div>
       <dl>
-        <dt>나온 횟수</dt><dd>${s.count}회 <span style="color:var(--ink-3)">(보너스 ${s.bonus}회)</span></dd>
+        <dt>나온 횟수</dt><dd>${s.count}회</dd>
+        <dt>보너스 번호로</dt><dd>${s.bonus}회</dd>
         <dt>최근 1년</dt><dd>${s.recent52}회</dd>
-        <dt>마지막 출현</dt><dd>${s.last}회 (${s.gap}회 전)</dd>
+        <dt>마지막으로 나온 때</dt><dd>${s.last}회, ${s.gap}회 전</dd>
         <dt>인기 순위</dt><dd>45개 중 ${s.pop_rank}위</dd>
       </dl>`;
   }
@@ -443,9 +445,9 @@
     const rows = storeRows();
     $("#store-tbl tbody").innerHTML = rows.slice(0, 30).map((s, i) => `
       <tr class="click" data-i="${s.i}"><td class="num">${i + 1}</td><td class="wrap">${esc(s.name)}<small>${esc(s.addr)}</small></td><td class="num">${s.w1}</td><td class="num">${s.w2}</td></tr>`).join("")
-      || `<tr><td colspan="4" class="empty">찾는 판매점이 없습니다.</td></tr>`;
+      || `<tr><td colspan="4" class="empty">찾는 판매점이 없어요.</td></tr>`;
     const online = stores.find((s) => s.online);
-    $("#store-foot").textContent = `${fmt(rows.length)}곳 중 ${Math.min(rows.length, 30)}곳을 표시했습니다.` + (online ? ` 인터넷 판매(동행복권)에서는 1등이 ${online.w1}번 나왔습니다.` : "");
+    $("#store-foot").textContent = (rows.length > 30 ? `${fmt(rows.length)}곳 중 위에서 30곳만 보여 드려요.` : `모두 ${fmt(rows.length)}곳이에요.`) + (online ? ` 인터넷 구매로는 1등이 ${online.w1}번 나왔어요.` : "");
   }
   const home = () => ($("#map").clientWidth > 600 ? map.setView([36.35, 127.8], 7) : map.setView([36.0, 127.8], 6));
   let singles = null;
@@ -472,7 +474,7 @@
         radius: s.w1 === 1 ? 4 : Math.min(2.5 + Math.sqrt(s.w1) * 1.8, 15),
         color: "#3dff84", weight: 1, opacity: s.w1 > 2 ? 0.95 : 0.55,
         fillColor: "#3dff84", fillOpacity: s.w1 > 2 ? 0.45 : s.w1 > 1 ? 0.2 : 0.12,
-      }).bindPopup(`<b>${esc(s.name)}</b><small>${esc(s.addr)}</small>1등 ${s.w1}회 · 2등 ${s.w2}회`);
+      }).bindPopup(`<b>${esc(s.name)}</b><small>${esc(s.addr)}</small>1등 ${s.w1}번, 2등 ${s.w2}번`);
       m.baseRadius = m.options.radius;
       m.addTo(s.w1 === 1 ? singles : multi);
       markers.set(s.i, m);
@@ -485,7 +487,7 @@
       multi.eachLayer((m) => m.setRadius(Math.max(m.baseRadius * k, 1.5)));
       if (show && !map.hasLayer(singles)) singles.addTo(map);
       if (!show && map.hasLayer(singles)) map.removeLayer(singles);
-      $("#map-note").textContent = show ? "원이 클수록 1등이 많이 나온 곳입니다." : "1등이 2번 이상 나온 곳만 표시했습니다. 확대하면 전부 보입니다.";
+      $("#map-note").textContent = show ? "원이 클수록 1등이 많이 나온 곳이에요." : "1등이 두 번 이상 나온 곳만 보여요. 확대하면 다 나와요.";
     };
     map.on("zoomend", sync);
     sync();

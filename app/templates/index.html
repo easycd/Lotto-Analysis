@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#010302">
-  <title>로또 6/45 번호 뽑기</title>
-  <meta name="description" content="1~{{ latest }}회 당첨 기록으로 고른 로또 6/45 번호. 당첨되면 덜 나눠 갖는 조합을 뽑습니다.">
+  <title>로또 번호 뽑기</title>
+  <meta name="description" content="남들이 덜 고르는 로또 번호를 뽑아 드려요. 1회부터 {{ latest }}회까지 당첨 기록으로 만들었어요.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
@@ -27,7 +27,7 @@
     <a href="#sim" data-tab="sim">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M7 16V9m5 7V5m5 11v-4"/></svg><span>시뮬레이션</span></a>
     <a href="#history" data-tab="history">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9"/></svg><span>기록</span></a>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9"/></svg><span>당첨번호</span></a>
     <a href="#stores" data-tab="stores">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s6.5-6 6.5-11a6.5 6.5 0 0 0-13 0c0 5 6.5 11 6.5 11Z"/><circle cx="12" cy="10" r="2.3"/></svg><span>판매점</span></a>
   </nav>
@@ -38,20 +38,20 @@
   <section class="view" id="v-pick">
     <div class="lead">
       <h1>로또 번호 뽑기</h1>
-      <p>어떤 번호를 사도 당첨 확률은 같습니다. 여기서는 당첨됐을 때 나눠 갖는 사람이 적은 번호를 고릅니다.</p>
+      <p>당첨 확률은 어떤 번호나 똑같아요. 대신 당첨금을 덜 나누는 번호로 골라 드려요.</p>
     </div>
 
     <div class="pick-grid">
       <div class="ticket panel">
         <div class="ticket-head">
-          <span id="ticket-title">5 GAMES</span>
-          <span class="ticket-key">나눠 갖는 사람 <i>평균 100</i></span>
+          <span id="ticket-title">5게임</span>
+          <span class="ticket-key">인기도 <i>평균 100</i></span>
         </div>
         <ol id="ticket-rows" class="ticket-rows" aria-live="polite"></ol>
         <p id="pick-err" class="err" hidden></p>
         <dl class="ticket-foot">
-          <div><dt>하나라도 당첨될 확률</dt><dd id="any-win">-</dd></div>
-          <div><dt>1등 확률</dt><dd id="first-prob">-</dd></div>
+          <div><dt>한 게임이라도 당첨될 확률</dt><dd id="any-win">-</dd></div>
+          <div><dt>1등 당첨 확률</dt><dd id="first-prob">-</dd></div>
         </dl>
         <div class="ticket-actions">
           <button class="primary" id="pick-go">다시 뽑기</button>
@@ -68,26 +68,26 @@
         </div>
 
         <div class="field">
-          <span class="field-label">고르는 방식</span>
-          <div class="cards" id="method" role="radiogroup" aria-label="고르는 방식">
+          <span class="field-label">뽑는 방식</span>
+          <div class="cards" id="method" role="radiogroup" aria-label="뽑는 방식">
             <button class="card on" data-v="unpopular" role="radio" aria-checked="true">
               <b>덜 고르는 번호</b>
-              <span>남들이 잘 안 고르는 조합. 당첨되면 나눌 사람이 적습니다.</span>
+              <span>남들이 잘 안 고르는 번호 위주로 뽑아요. 당첨되면 나눌 사람이 적어요.</span>
             </button>
             <button class="card" data-v="spread" role="radio" aria-checked="false">
-              <b>안 겹치는 세트</b>
-              <span>게임끼리 번호가 겹치지 않게. 꽝인 주가 조금 줄어듭니다.</span>
+              <b>안 겹치는 번호</b>
+              <span>게임끼리 번호가 안 겹쳐요. 하나도 안 맞는 주가 줄어요.</span>
             </button>
             <button class="card" data-v="random" role="radio" aria-checked="false">
-              <b>무작위</b>
-              <span>판매점 자동과 같습니다.</span>
+              <b>자동</b>
+              <span>판매점 자동이랑 똑같이 뽑아요.</span>
             </button>
           </div>
         </div>
 
         <details class="field" id="slip-box">
-          <summary>고정수 · 제외수 <span id="slip-count"></span></summary>
-          <p class="hint">번호를 누를 때마다 고정 → 제외 → 해제로 바뀝니다.</p>
+          <summary>고정수, 제외수 넣기 <span id="slip-count"></span></summary>
+          <p class="hint">한 번 누르면 고정, 두 번 누르면 제외, 세 번 누르면 풀려요.</p>
           <div class="slip" id="pick-slip"></div>
           <p class="hint"><span class="tag fixed">고정</span> <span id="fixed-list">없음</span> <span class="tag excl">제외</span> <span id="excl-list">없음</span> <button class="link" id="slip-reset">초기화</button></p>
         </details>
@@ -97,23 +97,23 @@
     <a class="last panel" href="#history">
       <span class="last-label">지난 회차 <b>{{ last.round }}회</b> <i>{{ last.date }}</i></span>
       <span class="balls" data-balls="{{ last.numbers|join(',') }}" data-bonus="{{ last.bonus }}"></span>
-      <span class="last-prize">1등 {{ '{:,}'.format(last.ranks[0].winners) }}명 <b data-money="{{ last.ranks[0].prize }}"></b></span>
+      <span class="last-prize">1등 {{ '{:,}'.format(last.ranks[0].winners) }}명, 한 명당 <b data-money="{{ last.ranks[0].prize }}"></b></span>
     </a>
   </section>
 
   <!-- ===================================================== 내 번호 -->
   <section class="view" id="v-mine" hidden>
     <div class="lead">
-      <h1>내 번호 분석</h1>
-      <p>번호 6개를 고르면 남들이 얼마나 고르는 조합인지, 1회부터 {{ latest }}회까지 매주 이 번호만 샀다면 어땠을지 보여 줍니다.</p>
+      <h1>내 번호 확인</h1>
+      <p>번호 6개를 골라 보세요. 얼마나 인기 있는 번호인지, 지금까지 매주 샀다면 얼마나 당첨됐을지 알려 드려요.</p>
     </div>
     <div class="mine-grid">
       <div class="panel">
         <div class="slip" id="check-slip"></div>
-        <p class="hint"><span id="check-count">0</span>/6 선택 <button class="link" id="check-reset">초기화</button></p>
+        <p class="hint"><span id="check-count">0</span> / 6 <button class="link" id="check-reset">초기화</button></p>
       </div>
       <div class="panel" id="check-out">
-        <p class="empty">번호 6개를 고르면 결과가 나옵니다.</p>
+        <p class="empty">번호 6개를 골라 주세요.</p>
       </div>
     </div>
   </section>
@@ -121,13 +121,13 @@
   <!-- ===================================================== 시뮬레이션 -->
   <section class="view" id="v-sim" hidden>
     <div class="lead">
-      <h1>구매 시뮬레이션</h1>
-      <p>매주 같은 방식으로 지난 회차를 샀다면 얼마를 쓰고 얼마를 받았을지 계산합니다.</p>
+      <h1>매주 샀다면 얼마나 받았을까</h1>
+      <p>지난 회차를 매주 샀다고 치고, 뽑는 방식별로 쓴 돈과 받은 돈을 비교해요.</p>
     </div>
     <div class="panel">
       <div class="form-row">
         <div class="field">
-          <span class="field-label">매주 게임 수</span>
+          <span class="field-label">매주 몇 게임</span>
           <div class="seg" id="sim-games">
             <button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5" class="on">5</button>
           </div>
@@ -144,14 +144,14 @@
         <div class="field"><button class="ghost" id="sim-go">다시 계산</button></div>
       </div>
       <div id="sim-out"></div>
-      <p class="note">방식마다 20번씩 다시 뽑아 평균을 냈습니다. 당첨금은 그 회차에 내가 한 명 더 당첨됐을 때의 1인당 금액이고, 받은 돈은 세금(200만원 이하 비과세, 3억원까지 22%, 초과분 33%)을 뺀 금액입니다. 2·3등이 한 번 나오느냐에 따라 결과가 크게 달라져서 계산할 때마다 숫자가 바뀝니다.</p>
+      <p class="note">방식마다 20번씩 돌려서 평균을 냈어요. 2등이나 3등이 한 번 나오면 결과가 크게 바뀌어서, 돌릴 때마다 숫자가 조금씩 달라요. 받은 돈은 세금을 뗀 금액이에요. 200만원까지는 세금이 없고, 3억원까지 22%, 그 위로는 33%를 떼요.</p>
     </div>
   </section>
 
   <!-- ===================================================== 기록 -->
   <section class="view" id="v-history" hidden>
     <div class="lead row">
-      <h1>당첨 기록</h1>
+      <h1>당첨번호</h1>
       <div class="seg" id="hist-mode">
         <button data-v="draws" class="on">회차별</button>
         <button data-v="numbers">번호별</button>
@@ -171,14 +171,14 @@
       <div class="panel">
         <h2>최근 회차</h2>
         <ul id="recent" class="recent"></ul>
-        <button class="ghost wide" id="recent-more">이전 회차 더 보기</button>
+        <button class="ghost wide" id="recent-more">더 보기</button>
       </div>
     </div>
 
     <div id="hist-numbers" hidden>
       <div class="panel">
         <div class="seg" id="metric">
-          <button data-v="count" class="on">출현 횟수</button>
+          <button data-v="count" class="on">나온 횟수</button>
           <button data-v="recent52">최근 1년</button>
           <button data-v="gap">안 나온 기간</button>
           <button data-v="pop">인기도</button>
@@ -188,7 +188,7 @@
           <div class="heat" id="heat"></div>
           <div class="heat-side">
             <div class="legend"><span id="legend-lo"></span><i></i><span id="legend-hi"></span></div>
-            <div id="heat-detail" class="detail"><p class="empty">번호를 누르면 자세한 값이 나옵니다.</p></div>
+            <div id="heat-detail" class="detail"><p class="empty">번호를 눌러 보세요.</p></div>
           </div>
         </div>
       </div>
@@ -198,14 +198,14 @@
   <!-- ===================================================== 판매점 -->
   <section class="view" id="v-stores" hidden>
     <div class="lead">
-      <h1>1등이 나온 판매점</h1>
-      <p>{{ store_since }}회부터 기록된 판매점입니다. 많이 파는 곳에서 당첨도 많이 나옵니다. 어디서 사든 확률은 같습니다.</p>
+      <h1>1등 나온 판매점</h1>
+      <p>{{ store_since }}회부터의 기록이에요. 많이 파는 곳에서 1등도 많이 나와요.</p>
     </div>
     <div class="panel">
       <div class="chips" id="regions"></div>
       <div id="map"></div>
       <p class="hint map-note" id="map-note"></p>
-      <input type="search" id="store-q" placeholder="상호나 주소 검색" aria-label="상호나 주소 검색">
+      <input type="search" id="store-q" placeholder="가게 이름이나 주소" aria-label="가게 이름이나 주소 검색">
       <div class="table-wrap">
         <table class="tbl" id="store-tbl">
           <thead><tr><th class="num">순위</th><th>판매점</th><th class="num">1등</th><th class="num">2등</th></tr></thead>
@@ -218,7 +218,7 @@
 </main>
 
 <footer>
-  <p>1~{{ latest }}회 당첨 결과로 계산했습니다. 당첨금은 세전 금액이며, 추천 번호가 당첨을 보장하지 않습니다.</p>
+  <p>1회부터 {{ latest }}회까지의 당첨 결과로 만들었어요. 재미로만 봐 주세요.</p>
 </footer>
 
 <div id="toast" role="status" aria-live="polite"></div>

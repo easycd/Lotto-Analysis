@@ -339,7 +339,7 @@ class LottoData:
         pool = np.array([n for n in range(1, 46) if n not in set(fixed) | set(exclude)])
         need = 6 - len(fixed)
         if need < 0 or len(pool) < need:
-            raise ValueError("고정수와 제외수를 확인해 주세요.")
+            raise ValueError("제외수가 너무 많아요. 몇 개만 풀어 주세요.")
 
         if method == "random":
             sets = [sorted(fixed + rng.choice(pool, need, replace=False).tolist()) for _ in range(games)]

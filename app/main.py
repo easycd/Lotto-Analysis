@@ -21,9 +21,9 @@ ASSET_VERSION = int(max(f.stat().st_mtime for f in (BASE / "static").iterdir()))
 
 def _check_numbers(nums: list[int], label: str):
     if any(n < 1 or n > 45 for n in nums):
-        raise HTTPException(400, f"{label}는 1~45 사이여야 합니다.")
+        raise HTTPException(400, f"{label}는 1부터 45까지만 돼요.")
     if len(set(nums)) != len(nums):
-        raise HTTPException(400, f"{label}에 같은 번호가 있습니다.")
+        raise HTTPException(400, f"{label}에 같은 번호가 두 번 들어갔어요.")
 
 
 class RecommendIn(BaseModel):
@@ -60,7 +60,7 @@ def recommend(body: RecommendIn):
     _check_numbers(body.fixed, "고정수")
     _check_numbers(body.exclude, "제외수")
     if set(body.fixed) & set(body.exclude):
-        raise HTTPException(400, "고정수와 제외수에 같은 번호가 있습니다.")
+        raise HTTPException(400, "같은 번호를 고정수와 제외수에 같이 넣을 수 없어요.")
     try:
         return lotto.recommend(body.games, body.method, body.fixed, body.exclude)
     except ValueError as e:
@@ -92,7 +92,7 @@ def draws(limit: int = Query(10, ge=1, le=50), before: int | None = None):
 def draw(rnd: int):
     d = lotto.draw(rnd)
     if d is None:
-        raise HTTPException(404, f"{rnd}회 기록이 없습니다. (1~{lotto.latest}회)")
+        raise HTTPException(404, f"1회부터 {lotto.latest}회까지만 있어요.")
     return d
 
 
