@@ -20,6 +20,8 @@ COMB = math.comb(45, 6)
 PROB = {1: 1 / COMB, 2: 6 / COMB, 3: 228 / COMB, 4: 11115 / COMB, 5: 182780 / COMB}
 FIXED_PRIZE = {4: 50_000, 5: 5_000}
 ONLINE = "dhlottery"
+# 최근 기록은 광주와 전남을 '전남광주'로 적는다. 예전 기록도 같은 지역으로 묶는다.
+REGION_ALIAS = {"전남": "전남광주", "광주": "전남광주"}
 
 
 def _int(v) -> int:
@@ -217,7 +219,8 @@ class LottoData:
                     key = (nm, ad)
                     st = stores.get(key)
                     if st is None:
-                        st = {"name": nm, "addr": ad, "region": "인터넷" if ONLINE in ad else ad.split()[0],
+                        first = (ad.split() or [""])[0]
+                        st = {"name": nm, "addr": ad, "region": "인터넷" if ONLINE in ad else REGION_ALIAS.get(first, first),
                               "w1": 0, "w2": 0, "lat": None, "lng": None,
                               "online": ONLINE in ad, "last": 0}
                         stores[key] = st
@@ -270,9 +273,12 @@ class LottoData:
                 "prize": _int(row[f"{r}등_1게임당_당첨금"]),
                 "winners": _int(row[f"{r}등_당첨게임수"]),
             })
-        stores = []
+        # 한 곳에서 여러 게임이 나오면 같은 가게가 여러 번 적혀 있다. 한 줄로 묶고 몇 게임인지 센다.
+        grouped: dict[tuple[str, str], dict] = {}
         for nm, ad in zip(_split(row["1등_판매점_상호"]), _split(row["1등_판매점_주소"])):
-            stores.append({"name": nm, "addr": ad})
+            g = grouped.setdefault((nm, ad), {"name": nm, "addr": ad, "count": 0})
+            g["count"] += 1
+        stores = list(grouped.values())
         auto = {k: (None if pd.isna(row[f"1등_{k}"]) else int(row[f"1등_{k}"])) for k in ("자동", "수동", "반자동")}
         nums = self.draws[i].tolist()
         return {

@@ -128,7 +128,8 @@ h3 { margin: 22px 0 8px; font-size: 13px; font-weight: 600; color: var(--ink-2);
 .form-row { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-end; }
 .form-row .field { margin-bottom: 0; }
 
-.seg { display: inline-flex; padding: 3px; gap: 2px; background: var(--inset); border: 1px solid var(--line); border-radius: 10px; max-width: 100%; }
+.seg { display: inline-flex; padding: 3px; gap: 2px; background: var(--inset); border: 1px solid var(--line); border-radius: 10px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.seg::-webkit-scrollbar { display: none; }
 .seg button { border: 0; background: transparent; color: var(--ink-2); padding: 7px 14px; border-radius: 7px; font-size: 14px; font-weight: 500; white-space: nowrap; }
 .seg button:hover { color: var(--ink); }
 .seg button.on { background: rgba(61, 255, 132, .16); color: var(--green); font-weight: 700; box-shadow: inset 0 0 0 1px var(--line-2); }
@@ -162,7 +163,7 @@ button.ghost { background: transparent; border: 1px solid var(--line-2); color: 
 button.ghost:hover { border-color: var(--green); color: var(--green); }
 button.ghost.wide { width: 100%; margin-top: 12px; }
 button:disabled { opacity: .45; cursor: default; }
-button.link { background: none; border: 0; padding: 0 2px; color: var(--green); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+button.link { background: none; border: 0; padding: 9px 6px; margin: -9px -4px; color: var(--green); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
 
 input[type=number], input[type=search] {
   background: var(--inset); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; color: var(--ink);
@@ -170,7 +171,7 @@ input[type=number], input[type=search] {
 input[type=search] { width: 100%; }
 input::placeholder { color: var(--ink-3); }
 
-details summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--ink-2); list-style: none; display: flex; align-items: center; gap: 8px; }
+details summary { cursor: pointer; padding: 8px 0; margin: -8px 0; font-size: 13px; font-weight: 600; color: var(--ink-2); list-style: none; display: flex; align-items: center; gap: 8px; }
 details summary::-webkit-details-marker { display: none; }
 details summary::before { content: "+"; font-family: var(--mono); color: var(--green); width: 12px; }
 details[open] summary::before { content: "−"; }
@@ -252,6 +253,8 @@ details summary span { color: var(--green); font-family: var(--mono); font-weigh
 .tbl td.wrap { white-space: normal; }
 .tbl td small { display: block; color: var(--ink-3); font-size: 12.5px; white-space: normal; }
 .tbl tbody tr:last-child td { border-bottom: 0; }
+/* 옆으로 미는 표는 첫 칸을 붙여 둬서 어느 줄인지 안 놓치게 */
+.tbl.sticky th:first-child, .tbl.sticky td:first-child { position: sticky; left: 0; z-index: 1; background: var(--panel-solid); }
 .tbl tr.click { cursor: pointer; }
 .tbl tr.click:hover td { background: rgba(61, 255, 132, .06); }
 
@@ -392,13 +395,42 @@ footer p { margin: 0; }
   .bar-row .track { grid-column: 1 / -1; grid-row: 2; }
   .bars-key { margin: 0; }
   #map { height: 340px; }
-  .seg button { padding: 7px 11px; }
+  .seg button { padding: 8px 11px; }
+  /* 공 일곱 개와 당첨금이 한 줄에 안 들어가서 회차와 당첨금을 위에, 공을 아래에 둔다 */
+  .recent li button { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; padding: 10px 6px; }
+  .recent .balls { grid-column: 1 / -1; grid-row: 2; }
   footer { padding: 0 14px 28px; }
+}
+
+@media (max-width: 520px) {
+  /* 두 칸으로 놓일 때 혼자 남는 마지막 칸은 가로로 다 채운다 */
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stats .stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .stat b { font-size: 17px; }
+  .lookup { gap: 6px; }
+  .lookup input { width: 78px; padding: 10px 8px; }
 }
 
 @media (max-width: 380px) {
   .ball { width: 31px; height: 31px; font-size: 13px; }
   .balls { gap: 4px; }
+  .slip button { aspect-ratio: 1; }
+  .seg button { padding: 8px 9px; font-size: 13.5px; }
+  .tabs a { font-size: 10.5px; }
+}
+
+@media (max-width: 520px) {
+  #metric { display: flex; width: 100%; }
+  #metric button { flex: 1 1 auto; padding-left: 4px; padding-right: 4px; }
+}
+
+@media (max-width: 350px) {
+  .ball { width: 28px; height: 28px; font-size: 12px; border-width: 1px; }
+  .balls { gap: 3px; }
+  .ticket-rows li { gap: 8px; grid-template-columns: 12px minmax(0, 1fr) auto; }
+  .delta { width: 32px; }
+  .share { padding-left: 2px; }
+  .balls.sm .ball { width: 25px; height: 25px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

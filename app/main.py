@@ -1,4 +1,5 @@
 import os
+import threading
 from pathlib import Path
 from typing import Literal
 
@@ -87,9 +88,18 @@ def analyze(body: AnalyzeIn):
     return lotto.analyze(body.numbers)
 
 
+# 시뮬레이션은 메모리와 CPU를 많이 써서 한 번에 두 개까지만 돌린다. 나머지는 차례를 기다린다.
+_sim_slots = threading.BoundedSemaphore(2)
+
+
 @router.post("/api/simulate")
 def simulate(body: SimulateIn):
-    return lotto.simulate(body.games, body.period)
+    if not _sim_slots.acquire(timeout=20):
+        raise HTTPException(503, "지금 계산이 밀려 있어요. 잠시 후 다시 눌러 주세요.")
+    try:
+        return lotto.simulate(body.games, body.period)
+    finally:
+        _sim_slots.release()
 
 
 @router.get("/api/numbers")

@@ -269,13 +269,16 @@
   // ================================================================ 시뮬레이션
   const SIM_NAMES = { unpopular: "덜 고르는 번호", spread: "안 겹치는 번호", random: "자동" };
   let simLoaded = false;
+  let simSeq = 0;
   async function simulate() {
     const out = $("#sim-out");
     const btn = $("#sim-go");
+    const seq = ++simSeq;
     btn.disabled = true;
     if (!simLoaded) out.innerHTML = `<p class="empty">계산하고 있어요.</p>`;
     try {
       const d = await api("/api/simulate", { games: Number(getSimGames()), period: Number(getSimPeriod()) });
+      if (seq !== simSeq) return; // 그사이 조건을 바꿨으면 나중 결과만 보여 준다
       simLoaded = true;
       const ms = Object.entries(d.methods);
       const spent = ms[0][1].spent;
@@ -303,13 +306,13 @@
         <div class="bars">${bars}</div>
         <p class="hint">세로선이 본전이에요.</p>
         <h3>방식별 결과</h3>
-        <div class="table-wrap"><table class="tbl">
+        <div class="table-wrap"><table class="tbl sticky">
           <thead><tr><th>방식</th><th class="num">당첨금</th><th class="num">세금 떼고</th><th class="num">당첨된 주</th><th class="num">1등</th><th class="num">2~3등</th><th class="num">4등</th><th class="num">5등</th><th class="num">인기도</th></tr></thead>
           <tbody>${rows}</tbody></table></div>`;
     } catch (e) {
-      out.innerHTML = `<p class="err">${esc(e.message)}</p>`;
+      if (seq === simSeq) out.innerHTML = `<p class="err">${esc(e.message)}</p>`;
     } finally {
-      btn.disabled = false;
+      if (seq === simSeq) btn.disabled = false;
     }
   }
   const getSimGames = seg("sim-games", simulate);
@@ -321,6 +324,7 @@
   const drawNo = $("#draw-no");
   let recentOldest = null;
   let shownDraw = null;
+  let drawSeq = 0;
 
   function markRecent() { $$("#recent button").forEach((b) => b.classList.toggle("on", Number(b.dataset.draw) === shownDraw)); }
 
@@ -328,15 +332,17 @@
     n = Math.max(1, Math.min(window.LATEST, n || window.LATEST));
     drawNo.value = n;
     const out = $("#draw-out");
+    const seq = ++drawSeq;
     try {
       const d = await api(`/api/draw/${n}`);
+      if (seq !== drawSeq) return; // 빨리 넘기면 마지막에 누른 회차만 보여 준다
       shownDraw = d.round;
       markRecent();
       const rk = d.ranks.map((r) => `<tr><td>${r.rank}등</td><td class="num">${fmt(r.winners)}명</td><td class="num">${r.winners ? won(r.prize) : "-"}</td></tr>`).join("");
       const a = d.auto;
       const autoLine = a["자동"] != null ? `<p class="hint">1등은 자동 ${a["자동"]}명, 수동 ${a["수동"]}명, 반자동 ${a["반자동"]}명이에요.</p>` : "";
       const st = d.stores.length
-        ? `<h3>1등 나온 곳</h3><div class="table-wrap"><table class="tbl"><tbody>${d.stores.map((s) => `<tr><td class="wrap">${esc(s.name)}<small>${esc(s.addr)}</small></td></tr>`).join("")}</tbody></table></div>`
+        ? `<h3>1등 나온 곳</h3><div class="table-wrap"><table class="tbl"><tbody>${d.stores.map((s) => `<tr><td class="wrap">${esc(s.name)}<small>${esc(s.addr)}</small></td><td class="num">${s.count > 1 ? `${s.count}게임` : ""}</td></tr>`).join("")}</tbody></table></div>`
         : "";
       out.innerHTML = `
         <p class="draw-title"><b>${d.round}회</b><span>${d.date}</span></p>
@@ -345,16 +351,29 @@
         <div class="table-wrap"><table class="tbl"><thead><tr><th>등수</th><th class="num">당첨자</th><th class="num">한 명당 당첨금</th></tr></thead><tbody>${rk}</tbody></table></div>
         ${autoLine}${st}`;
     } catch (e) {
-      out.innerHTML = `<p class="err">${esc(e.message)}</p>`;
+      if (seq === drawSeq) out.innerHTML = `<p class="err">${esc(e.message)}</p>`;
     }
   }
   $("#draw-form").addEventListener("submit", (e) => { e.preventDefault(); loadDraw(Number(drawNo.value)); });
   $("#draw-prev").addEventListener("click", () => loadDraw(Number(drawNo.value) - 1));
   $("#draw-next").addEventListener("click", () => loadDraw(Number(drawNo.value) + 1));
 
+  let recentBusy = false;
   async function loadRecent() {
+    if (recentBusy) return; // 두 번 눌러도 같은 회차가 두 번 붙지 않게
+    recentBusy = true;
+    const more = $("#recent-more");
     const q = recentOldest ? `&before=${recentOldest}` : "";
-    const d = await api(`/api/draws?limit=10${q}`);
+    let d;
+    try {
+      d = await api(`/api/draws?limit=10${q}`);
+    } catch (e) {
+      toast(e.message);
+      return;
+    } finally {
+      recentBusy = false;
+    }
+    more.hidden = false;
     $("#recent").insertAdjacentHTML("beforeend", d.draws.map((x) => `
       <li><button data-draw="${x.round}"><span class="rn">${x.round}회</span>
         <span class="balls sm">${balls(x.numbers, x.bonus)}</span>
@@ -422,7 +441,11 @@
     $$("#hist-mode button").forEach((b) => b.classList.toggle("on", b.dataset.v === v));
     $("#hist-draws").hidden = v !== "draws";
     $("#hist-numbers").hidden = v !== "numbers";
-    if (v === "numbers" && !numStats) api("/api/numbers").then((d) => { numStats = d.numbers; renderHeat(); });
+    if (v === "numbers" && !numStats) {
+      api("/api/numbers")
+        .then((d) => { numStats = d.numbers; renderHeat(); })
+        .catch((e) => { $("#metric-hint").textContent = e.message; });
+    }
   }
   seg("hist-mode", setHistMode);
 
@@ -513,7 +536,13 @@
   });
   onShow.stores = async () => {
     if (!stores) {
-      const d = await api("/api/stores?limit=6000");
+      let d;
+      try {
+        d = await api("/api/stores?limit=6000");
+      } catch (e) {
+        $("#store-foot").textContent = e.message;
+        return;
+      }
       stores = d.stores.map((s, i) => ({ ...s, i }));
       const count = {};
       stores.forEach((s) => { if (s.w1 && !s.online) count[s.region] = (count[s.region] || 0) + 1; });
