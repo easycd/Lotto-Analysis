@@ -1,8 +1,9 @@
+import os
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, FastAPI, HTTPException, Query, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
@@ -11,8 +12,13 @@ from .data import LottoData
 
 BASE = Path(__file__).resolve().parent
 
-app = FastAPI(title="Lotto Analysis", docs_url=None, redoc_url=None)
-app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
+# wodnjs.com/lotto 아래에서 돌 때는 BASE_PATH=/lotto. 비워 두면 / 기준.
+BASE_PATH = "/" + os.environ.get("BASE_PATH", "").strip("/")
+BASE_PATH = "" if BASE_PATH == "/" else BASE_PATH
+
+app = FastAPI(title="Lotto Analysis", docs_url=None, redoc_url=None, openapi_url=None)
+app.mount(f"{BASE_PATH}/static", StaticFiles(directory=BASE / "static"), name="static")
+router = APIRouter(prefix=BASE_PATH)
 templates = Jinja2Templates(directory=BASE / "templates")
 
 lotto = LottoData()
@@ -42,20 +48,28 @@ class AnalyzeIn(BaseModel):
     numbers: list[int] = Field(min_length=6, max_length=6)
 
 
-@app.get("/", response_class=HTMLResponse)
+@router.get("/", response_class=HTMLResponse)
 def index(request: Request):
     last = lotto.draw(lotto.latest)
-    return templates.TemplateResponse(
+    res = templates.TemplateResponse(
         request, "index.html", {
             "latest": lotto.latest,
             "last": last,
             "store_since": lotto.store_since,
             "v": ASSET_VERSION,
+            "base": BASE_PATH,
         },
     )
+    res.headers["Cache-Control"] = "no-store"
+    return res
 
 
-@app.post("/api/recommend")
+@router.get("/api/health")
+def health():
+    return {"ok": True, "latest": lotto.latest}
+
+
+@router.post("/api/recommend")
 def recommend(body: RecommendIn):
     _check_numbers(body.fixed, "고정수")
     _check_numbers(body.exclude, "제외수")
@@ -67,28 +81,28 @@ def recommend(body: RecommendIn):
         raise HTTPException(400, str(e))
 
 
-@app.post("/api/analyze")
+@router.post("/api/analyze")
 def analyze(body: AnalyzeIn):
     _check_numbers(body.numbers, "번호")
     return lotto.analyze(body.numbers)
 
 
-@app.post("/api/simulate")
+@router.post("/api/simulate")
 def simulate(body: SimulateIn):
     return lotto.simulate(body.games, body.period)
 
 
-@app.get("/api/numbers")
+@router.get("/api/numbers")
 def numbers():
     return {"latest": lotto.latest, "numbers": lotto.number_stats}
 
 
-@app.get("/api/draws")
+@router.get("/api/draws")
 def draws(limit: int = Query(10, ge=1, le=50), before: int | None = None):
     return {"draws": lotto.recent_draws(limit, before)}
 
 
-@app.get("/api/draw/{rnd}")
+@router.get("/api/draw/{rnd}")
 def draw(rnd: int):
     d = lotto.draw(rnd)
     if d is None:
@@ -96,6 +110,26 @@ def draw(rnd: int):
     return d
 
 
-@app.get("/api/stores")
+@router.get("/api/stores")
 def stores(limit: int = Query(3000, ge=1, le=20000)):
     return {"since": lotto.store_since, "stores": lotto.stores[:limit]}
+
+
+app.include_router(router)
+
+if BASE_PATH:
+    @app.get(BASE_PATH, include_in_schema=False)
+    def to_base():
+        return RedirectResponse(f"{BASE_PATH}/", status_code=301)
+
+
+@app.middleware("http")
+async def cache_headers(request: Request, call_next):
+    res = await call_next(request)
+    if request.url.path.startswith(f"{BASE_PATH}/static/"):
+        # ?v= 가 붙은 주소는 파일이 바뀌면 주소도 바뀌니 오래 둬도 돼요.
+        if "v" in request.query_params:
+            res.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        else:
+            res.headers["Cache-Control"] = "no-cache"
+    return res

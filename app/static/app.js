@@ -26,8 +26,9 @@
     return h;
   }
 
+  const BASE = document.body.dataset.base || "";
   async function api(url, body) {
-    const res = await fetch(url, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
+    const res = await fetch(BASE + url, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "잠시 후 다시 해 주세요.");
     return data;

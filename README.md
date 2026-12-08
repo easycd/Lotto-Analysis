@@ -12,6 +12,17 @@ python3 -m venv .venv
 
 브라우저에서 http://localhost:8000
 
+### 서버에서 (wodnjs.com/lotto)
+
+```bash
+HOST=127.0.0.1 PORT=8083 BASE_PATH=/lotto .venv/bin/python -m app
+```
+
+- 화면과 API가 모두 `/lotto` 아래로 갑니다. `BASE_PATH` 를 비우면 `/` 기준.
+- 상태 확인: `GET /lotto/api/health`
+- HTML은 `Cache-Control: no-store`, JS와 CSS는 `?v=` 붙은 주소로 오래 캐시합니다.
+- 실행 중에 밖으로 나가는 연결이 없습니다. 글꼴과 지도는 브라우저가 CDN에서 받습니다.
+
 ## 화면
 
 | 탭 | 내용 |
