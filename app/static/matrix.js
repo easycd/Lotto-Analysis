@@ -1,13 +1,13 @@
-// 전체 화면 매트릭스 비: 가타카나와 로또 번호(1~45)가 떨어진다.
+// 전체 화면 매트릭스 비: 한글 자모와 글자, 로또 번호(1~45)가 떨어진다.
 (() => {
   const canvas = document.getElementById("rain");
   const ctx = canvas.getContext("2d");
-  const KANA = "アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン";
+  const HANGUL = "ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎㅏㅑㅓㅕㅗㅛㅜㅠㅡㅣ가나다라마바사아자차카타파하";
   const COL = 20, ROW = 20;
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   let w = 0, h = 0, cols = [], timer = null;
 
-  const glyph = () => (Math.random() < 0.5 ? String(1 + ((Math.random() * 45) | 0)) : KANA[(Math.random() * KANA.length) | 0]);
+  const glyph = () => (Math.random() < 0.5 ? String(1 + ((Math.random() * 45) | 0)) : HANGUL[(Math.random() * HANGUL.length) | 0]);
 
   function resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -38,7 +38,7 @@
       if (row < 0) continue;
       const x = i * COL + COL / 2, y = row * ROW;
       // 바로 위 글자는 초록으로 덮어 꼬리로 남기고, 맨 앞 글자만 밝게
-      ctx.font = '14px "JetBrains Mono", ui-monospace, monospace';
+      ctx.font = '14px "JetBrains Mono", "Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", ui-monospace, monospace';
       if (c.prev) {
         ctx.fillStyle = "#010302";
         ctx.fillRect(x - COL / 2, y - ROW, COL, ROW);

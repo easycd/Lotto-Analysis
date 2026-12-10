@@ -100,7 +100,7 @@
     $("#slip-count").textContent = f.length || x.length ? `고정 ${f.length}, 제외 ${x.length}` : "";
   }
 
-  const SCRAMBLE = "アカサタナハマヤラワ0123456789";
+  const SCRAMBLE = "ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊ0123456789";
   function reveal(rows) {
     // 번호가 뒤섞이다가 하나씩 자리를 잡는다
     const cells = [];
