@@ -30,6 +30,11 @@
   async function api(url, body) {
     const res = await fetch(BASE + url, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
     const data = await res.json().catch(() => ({}));
+    // 로그인이 풀렸으면 홈페이지 로그인 창으로 갔다가 여기로 돌아온다.
+    if (res.status === 401 && BASE) {
+      location.replace(`/?login=1&next=${encodeURIComponent(location.pathname + location.hash)}`);
+      throw new Error("로그인이 필요해요.");
+    }
     if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "잠시 후 다시 해 주세요.");
     return data;
   }

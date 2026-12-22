@@ -384,8 +384,10 @@ class LottoData:
             sets = [sorted(fixed + rng.choice(pool, need, replace=False).tolist()) for _ in range(games)]
         elif method == "spread":
             sets = self._spread(rng, pool, fixed, need, games)
+        elif method == "popular":
+            sets = self._by_popularity(rng, pool, fixed, need, games, popular=True)
         else:
-            sets = self._unpopular(rng, pool, fixed, need, games)
+            sets = self._by_popularity(rng, pool, fixed, need, games)
         sets = [[int(x) for x in s] for s in sets]
         return {
             "games": [{"numbers": s, "share_pct": self.share_pct(s)} for s in sets],
@@ -405,8 +407,9 @@ class LottoData:
             sets.append(sorted(fixed + pick))
         return sets
 
-    def _unpopular(self, rng, pool, fixed, need, games):
-        """덜 고르는 번호 위주. 눈에 띄는 무늬(연속번호, 용지 같은 줄·칸)는 피하고 게임끼리 겹치지 않게."""
+    def _by_popularity(self, rng, pool, fixed, need, games, popular=False):
+        """덜 고르는 번호 위주. 눈에 띄는 무늬(연속번호, 용지 같은 줄·칸)는 피하고 게임끼리 겹치지 않게.
+        popular 이면 반대로 많이 고르는 번호 위주. 사람들이 실제로 그렇게 고르므로 무늬는 가리지 않는다."""
         n_cand = 120_000
         if need:
             part = pool[_draw_many(rng, n_cand, len(pool), need)]
@@ -420,22 +423,28 @@ class LottoData:
         cols = ((z % 7)[:, :, None] == np.arange(7)).sum(1).max(1)
         low = (cand <= 31).sum(1)
         ok = (consec <= 1) & (rows <= 2) & (cols <= 2) & (low >= 2)
-        if not ok.any():
+        if popular or not ok.any():
             ok = np.ones(len(cand), bool)
         # 매번 같은 조합만 나오지 않도록 점수에 작은 흔들림을 준다
         jitter = rng.normal(0, 0.04, len(score))
-        order = np.argsort(np.where(ok, score + jitter, np.inf))
+        order = np.argsort(np.where(ok, (-score if popular else score) + jitter, np.inf))
         fixed_set = set(fixed)
         used: set[int] = set()
+        taken: list[set[int]] = []
         sets = []
         for i in order:
             if not ok[i]:
                 break
             free = set(cand[i].tolist()) - fixed_set
-            if free & used:
+            if popular:
+                # 인기 번호는 몇 개 안 돼서 하나도 안 겹치게 하면 뒤쪽 게임이 평범해진다. 두 개까지는 겹쳐도 둔다.
+                if any(len(free & t) > min(2, len(free) - 1) for t in taken):
+                    continue
+            elif free & used:
                 continue
             sets.append(cand[i].tolist())
             used |= free
+            taken.append(free)
             if len(sets) == games:
                 break
         # 번호가 모자라 겹치지 않는 세트를 다 못 만들면 겹침을 허용해 채운다

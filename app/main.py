@@ -1,10 +1,11 @@
+import json
 import os
 import threading
 import time
 from pathlib import Path
 from typing import Literal
 
-from fastapi import APIRouter, FastAPI, HTTPException, Query, Request
+from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -73,7 +74,7 @@ def _check_numbers(nums: list[int], label: str):
 
 class RecommendIn(BaseModel):
     games: int = Field(5, ge=1, le=5)
-    method: Literal["unpopular", "spread", "random"] = "unpopular"
+    method: Literal["unpopular", "popular", "spread", "random"] = "unpopular"
     fixed: list[int] = Field(default_factory=list, max_length=5)
     exclude: list[int] = Field(default_factory=list, max_length=30)
 
@@ -109,7 +110,7 @@ def health():
 
 
 @router.post("/api/recommend")
-def recommend(body: RecommendIn):
+def recommend(body: RecommendIn, response: Response):
     _check_numbers(body.fixed, "고정수")
     _check_numbers(body.exclude, "제외수")
     if set(body.fixed) & set(body.exclude):
@@ -117,7 +118,11 @@ def recommend(body: RecommendIn):
     if not _heavy.acquire(timeout=20):
         raise HTTPException(503, "지금 계산이 밀려 있어요. 잠시 후 다시 눌러 주세요.")
     try:
-        return lotto.recommend(body.games, body.method, body.fixed, body.exclude)
+        out = lotto.recommend(body.games, body.method, body.fixed, body.exclude)
+        # 홈페이지(wodnjs.com)가 이 머리말을 읽어 회원별로 뽑은 번호를 적어 두고, 브라우저에는 빼고 보낸다.
+        response.headers["X-Lotto-Picks"] = json.dumps(
+            {"method": body.method, "games": [g["numbers"] for g in out["games"]]}, separators=(",", ":"))
+        return out
     except ValueError as e:
         raise HTTPException(400, str(e))
     finally:
